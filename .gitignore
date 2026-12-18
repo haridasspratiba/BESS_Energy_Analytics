@@ -1,0 +1,58 @@
+# Original source data (do not publish)
+Original_dataset/
+
+# Local/private configuration
+config/config.yaml
+
+# Python environments and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Build outputs
+build/
+dist/
+*.egg-info/
+
+# OS/editor files
+.DS_Store
+.vscode/
+.idea/
+
+# Local telemetry, derived analyses and ingestion audits
+outputs/
+
+config/*.private.yaml
+
+# Private dashboard inputs and generated reports
+data/
+private/
+demo/
+*.parquet
+*.private.*
+*.zip
+*.gz
+*.csv
+BESS_Performance.html
+BESS_Operations.html
+*.log
+.env*
+node_modules/
+BESS_Submission/
+*.docx
+*.xlsx
+*.pdf
+*.pem
+*.key
+*.p12
+*.whl
+*.ipynb
+*.png
+*.jpg
+*.jpeg
+*.tar.gz
+*.toml.local
