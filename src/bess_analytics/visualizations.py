@@ -33,7 +33,7 @@ def create_energy_heatmap(
     fig, ax = plt.subplots(figsize=(13, height))
     sns.heatmap(
         pivot,
-        cmap="YlOrRd",
+        cmap="Greens" if metric.startswith("discharged") else "Blues",
         linewidths=0.08,
         linecolor="white",
         cbar_kws={"label": "Energy (kWh)"},
@@ -88,7 +88,9 @@ def create_station_trend(daily_station: pd.DataFrame, output_path: str | Path) -
         label="Discharged",
     )
     ax.set_title(
-        "Daily enclosure DC energy · observed minutes only", fontsize=15, weight="bold"
+        "Daily aggregate enclosure DC energy · observed minutes only",
+        fontsize=15,
+        weight="bold",
     )
     ax.set_xlabel("Observed date (exports are non-contiguous)")
     ax.set_ylabel("Energy (MWh)")
@@ -124,7 +126,12 @@ def create_lowest_chart(
 ) -> Path:
     fig, ax = plt.subplots(figsize=(9, 4.8))
     frame = rankings.sort_values(metric, ascending=True)
-    ax.barh(frame.enclosure_id, frame[metric] / 1000)
+    ax.barh(
+        range(len(frame)),
+        frame[metric] / 1000,
+        color="#087b63" if "discharg" in title.lower() else "#3079b8",
+    )
+    ax.set_yticks(range(len(frame)), frame.enclosure_id)
     ax.invert_yaxis()
     if "coverage_pct" in frame:
         ax.set_yticks(
@@ -172,7 +179,8 @@ def create_validation_scatter(
 def create_coverage_chart(summary: pd.DataFrame, output_path: str | Path) -> Path:
     frame = summary.nsmallest(15, "coverage_pct").sort_values("coverage_pct")
     fig, ax = plt.subplots(figsize=(9, 6))
-    ax.barh(frame.enclosure_id, frame.coverage_pct)
+    ax.barh(range(len(frame)), frame.coverage_pct)
+    ax.set_yticks(range(len(frame)), frame.enclosure_id)
     ax.set_xlim(0, 100)
     ax.set_title(
         "15 enclosures with lowest measurement coverage", fontsize=13, weight="bold"
@@ -196,7 +204,7 @@ def create_interactive_discharge_heatmap(
     )
     coverage = daily.pivot(index="enclosure_id", columns="date", values="coverage_pct")
     maximum = max(float(pivot.max().max()), 1)
-    palette = plt.get_cmap("YlOrRd")
+    palette = plt.get_cmap("Greens")
     html = [
         """<!doctype html><meta charset="utf-8"><title>Daily discharge by enclosure</title>
     <style>body{font:15px system-ui;color:#183149;background:#f5f7fb;margin:0}
@@ -206,7 +214,7 @@ def create_interactive_discharge_heatmap(
     table{border-spacing:3px;width:100%;font-variant-numeric:tabular-nums}
     th,td{padding:7px 5px;text-align:center;border-radius:4px}th{background:#e5ebf2}
     td{width:17%}small{display:block}tr:hover th{background:#bbd5e7}
-    .legend{display:inline-block;width:145px;height:10px;background:linear-gradient(to right,#ffffcc,#fd8d3c,#800026)}
+    .legend{display:inline-block;width:145px;height:10px;background:linear-gradient(to right,#f7fcf5,#73c476,#00441b)}
     </style><main><header><h1>Daily discharge by enclosure · kWh</h1>
     <p>0 <span class="legend"></span> """
         + f"{maximum:,.1f} kWh"
@@ -272,7 +280,7 @@ def create_all_figures(
             "Daily charged energy by BESS enclosure",
         ),
         "station_trend": create_station_trend(
-            station, out / "station_daily_energy.png"
+            station, out / "daily_aggregate_enclosure_dc_energy.png"
         ),
         "enclosure_scatter": create_enclosure_scatter(
             summary, out / "enclosure_charge_vs_discharge.png"

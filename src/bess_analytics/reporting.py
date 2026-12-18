@@ -116,7 +116,7 @@ def generate_findings_report(
             f"The enclosure-derived power cross-check used {validation_overall['paired_readings']:,.0f} paired samples. "
             f"Overall correlation with direct inverter DC input power was "
             f"{validation_overall['overall_correlation']:.4f}; median per-input correlation was "
-            f"{validation_overall['median_group_correlation']:.4f}."
+            f"{validation_overall['median_group_correlation']:.5f}."
         ),
         (
             f"Mean absolute difference in the cross-check was {validation_overall['mean_absolute_error_kw']:.1f} kW; "
@@ -209,7 +209,7 @@ def generate_findings_report(
         "These totals measure DC energy at enclosure level."
     )
 
-    doc.add_heading("5. Daily station energy", level=1)
+    doc.add_heading("5. Daily aggregate enclosure DC energy", level=1)
     station_view = station.copy()
     station_view["charged_MWh"] = station_view["charged_energy_kwh"] / 1000
     station_view["discharged_MWh"] = station_view["discharged_energy_kwh"] / 1000
@@ -267,8 +267,8 @@ def generate_findings_report(
         f"Summed enclosure-derived power was compared with the direct BESS1/BESS2 DC input "
         f"power tags for {validation_overall['paired_readings']:,.0f} paired timestamp/input "
         f"observations. Overall Pearson correlation was {validation_overall['overall_correlation']:.4f}; "
-        f"median correlation across the 144 inverter-input groups was "
-        f"{validation_overall['median_group_correlation']:.4f}. Mean absolute difference was "
+        f"median correlation across the {len(validation)} inverter-input groups was "
+        f"{validation_overall['median_group_correlation']:.5f}. Mean absolute difference was "
         f"{validation_overall['mean_absolute_error_kw']:.1f} kW and mean signed bias was "
         f"{validation_overall['mean_bias_kw']:.1f} kW."
     )
@@ -336,3 +336,99 @@ def generate_findings_report(
     path.parent.mkdir(parents=True, exist_ok=True)
     doc.save(path)
     return path
+
+
+def append_engineering(root, data):
+    """Add the same measured evidence used by the performance view."""
+    path = Path(root) / "reports/BESS_Findings_Report.docx"
+    doc = Document(path)
+    extra = data["extra"]
+
+    def add(rows):
+        _add_table(doc, pd.DataFrame(rows))
+
+    doc.add_page_break()
+    doc.add_heading("Meter comparisons", level=1)
+    doc.add_paragraph(
+        "Each boundary uses its own simultaneous equipment and time pairs. The downstream meter sets the direction. Δ is downstream minus upstream. Matched energy share uses the downstream meter in that direction."
+    )
+    meters = [x for x in extra["meters"] if x["screen"] == "downstream"]
+    add(
+        [
+            {
+                "Boundary": x["boundary"],
+                "Mode": x["direction"],
+                "From MWh": x["from_mwh"],
+                "To MWh": x["to_mwh"],
+                "Δ MWh": x["to_minus_from_mwh"],
+            }
+            for x in meters
+        ]
+    )
+    for x in meters:
+        if x["warning"]:
+            doc.add_paragraph(
+                f"AC / logged DC = {x['to_over_from_pct']:.2f}%. " + x["warning"]
+            )
+        if "station" in x["boundary"] and x["coverage_pct"] is not None:
+            doc.add_paragraph(
+                f"Station {x['direction']} comparison covers {x['included_minutes']:,}/{x['reference_minutes']:,} minutes ({x['coverage_pct']:.2f}%) and {x['matched_reference_energy_pct']:.2f}% of directional MWh. Every PCS must report at the same time. This subset may not represent the full period."
+            )
+    doc.add_heading("Exploratory station energy ratios", level=2)
+    doc.add_paragraph(
+        "Start SOC excludes the preceding minute. The end reading closes the last interval. Timezone unconfirmed. Extended windows overlap candidates. These measurements cannot certify round-trip efficiency."
+    )
+    add(
+        [
+            {
+                "Start": a[:16],
+                "End": b[:16],
+                "Window": "Extended" if x else "Candidate",
+                "In MWh": c,
+                "Out MWh": d,
+                "Ratio %": ratio,
+            }
+            for a, b, _, _, c, d, ratio, x in extra["cycles"]
+        ]
+    )
+    doc.add_page_break()
+    doc.add_heading("Investigation evidence", level=1)
+    for row in extra["channel_states"]:
+        if row["minutes"] > 1 and abs(row["mean_logged_kw"] - row["mean_vi_kw"]) > 100:
+            doc.add_paragraph(
+                f"{row['dc_input_id']} · {row['minutes']} minutes from {row['start']} through {row['end']}. {row['raw_v']:.2f} V × {row['raw_a']:.2f} A / 1,000 = {row['mean_vi_kw']:.2f} kW. The logged mean was {row['mean_logged_kw']:.2f} kW ({row['logged_mwh']:.2f} MWh). Suspected telemetry inconsistency. Neither delivery nor loss is established."
+            )
+    w = extra["weakest"]
+    doc.add_paragraph(
+        f"Weakest comparison · {w['inverter_id']} input {w['dc_input']}, correlation {w['correlation']:.4f}, MAE {w['mean_absolute_error_kw']:.2f} kW and calculated minus logged bias {w['mean_bias_kw']:.2f} kW. Check scaling, offsets and sensor calibration even where correlation is high."
+    )
+    doc.add_heading("Dispatch tracking", level=2)
+    doc.add_paragraph(
+        "External active power setpoints are compared with measured station active power at matched timestamps. Absolute requests above 20 MW qualify. The positive shortfall proxy precedes contractual response-time allowances, ramp-rate tolerances and approved operating exclusions."
+    )
+    add(
+        [
+            {
+                "Direction": r["direction"],
+                "Minutes": r["minutes"],
+                "Delivery %": r["delivery_pct"],
+                "MAE MW": r["mae_mw"],
+                "Gap MWh": r["shortfall_mwh"],
+            }
+            for r in extra["directions"]
+        ]
+    )
+    for day, n, k in extra["reverse"]:
+        if n:
+            doc.add_paragraph(
+                f"{day} · {int(n)} opposite-sign minutes, including {int(k)} within 1 MW of zero. Check timing and ramp constraints before interpreting direction."
+            )
+    doc.add_heading("Configuration-matched peers", level=2)
+    for r in pd.read_csv(
+        root / "investigations/full_capability_daily.csv"
+    ).itertuples():
+        if r.matched_minutes:
+            doc.add_paragraph(
+                f"{r.asset_id} · {r.operating_day} only. Below the median in {int(r.below_peer_minutes)} of {r.matched_minutes} qualifying minutes. Target and peer medians were {r.actual_median_kw:.2f} and {r.peer_median_kw:.2f} kW. Relative deficit {r.below_median_pct:.2f}%. Enclosure count cannot verify equal ratings. Check alarms, limits, dispatch restrictions and maintenance records."
+            )
+    doc.save(path)

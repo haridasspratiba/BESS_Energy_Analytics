@@ -12,7 +12,7 @@ license = "MIT"
 authors = [{name = "BESS Energy Analytics Project"}]
 dependencies = [
   "pandas>=2.2,<3.0",
-  "numpy>=1.26",
+  "numpy>=1.26,<2.4",
   "pyarrow>=17.0",
   "fastparquet>=2024.5.0",
   "PyYAML>=6.0",

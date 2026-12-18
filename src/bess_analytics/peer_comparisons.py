@@ -62,7 +62,7 @@ def inverter_matches(frame, sizes, target):
             {
                 "operating_day": wide("operating_day")[target],
                 "asset_id": target,
-                "command_pp": cmd[target],
+                "command_pct": cmd[target],
                 "soc_pct": soc[target],
                 "pcs_capability": cap[target],
                 "actual_kw": kw[target],

@@ -177,8 +177,8 @@ def test_cycle_selection_does_not_bridge_days(tmp_path):
     )
     cycles(tmp_path, stream, pd.Series(0.0, index=stream.timestamp))
     chosen = pd.read_csv(tmp_path / "cycles.csv")
-    assert chosen.minutes.tolist() == [240]
-    assert chosen.observed_ratio_pct.tolist() == pytest.approx([80])
+    assert chosen.minutes.tolist() == [239]
+    assert chosen.observed_ratio_pct.tolist() == pytest.approx([100*24000*120/(30000*119)])
 
 
 def test_shuffled_files_same_totals(tmp_path):

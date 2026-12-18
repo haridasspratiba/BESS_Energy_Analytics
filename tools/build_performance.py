@@ -85,10 +85,24 @@ def benchmarks(data, traces):
     return pools
 
 
+def command_levels(frame):
+    if "command_pp" in frame:
+        if "command_pct" in frame:
+            if not frame.command_pct.equals(frame.command_pp):
+                raise ValueError("Conflicting command levels")
+            return frame.drop(columns="command_pp")
+        return frame.rename(columns={"command_pp": "command_pct"})
+    return frame
+
+
 def build(folder, output):
     data, traces = json.loads(
         gzip.decompress((folder / "snapshot.json.gz").read_bytes())
     )
+    if "electrical" not in data["extra"]:
+        raise ValueError(
+            "Rebuild performance_data from current full analysis before rendering"
+        )
     daily = pd.read_csv(folder / "tables/daily_enclosure_energy.csv")
     records = pd.DataFrame(data["records"])
     fields = {
@@ -119,7 +133,7 @@ def build(folder, output):
     pools = benchmarks(data, traces)
     inv = folder / "investigations"
     strict = pd.read_csv(inv / "full_capability_daily.csv")
-    detail = pd.read_csv(inv / "full_capability_minutes.csv")
+    detail = command_levels(pd.read_csv(inv / "full_capability_minutes.csv"))
     require(
         strict.asset_id.nunique() == 1 and strict.asset_id.iloc[0] in set(records.pcs),
         "Unknown PCS",
@@ -132,7 +146,7 @@ def build(folder, output):
         and detail.asset_id.eq(strict.asset_id.iloc[0]).all()
         and detail.pcs_capability.eq(100).all()
         and detail.peers.ge(5).all()
-        and detail.command_pp.ge(50).all()
+        and detail.command_pct.ge(50).all()
         and detail.operating_day.isin(data["days"]).all()
         and detail.below_peer.eq(detail.actual_kw < detail.peer_kw).all(),
         "Invalid matched minutes",
@@ -142,7 +156,7 @@ def build(folder, output):
     expected = daily_matches(detail.set_index("timestamp"), data["days"])
     expected["below_peer_minutes"] = expected.below_peer_minutes.astype(float)
     compare(expected, strict, ["operating_day"], "Inverter comparison")
-    context = pd.read_csv(inv / "matched_power.csv")
+    context = command_levels(pd.read_csv(inv / "matched_power.csv"))
     extra = {
         "pools": pools,
         "strict": json.loads(strict.to_json(orient="records", double_precision=15)),

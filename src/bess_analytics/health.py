@@ -123,6 +123,19 @@ def cells(out, e):
     stats = pd.DataFrame(
         {ID: e[ID], "mv": mv, "filtered": mv.where(suitable), DAY: e[DAY]}
     )
+    stats["direction"] = modes(e.enclosure_current, 0)
+    by_direction = stats.groupby([ID, "direction"])
+    save(
+        out,
+        "spread_by_direction",
+        pd.DataFrame(
+            {
+                "conditional_minutes": by_direction.filtered.count(),
+                "conditional_p95_mv": by_direction.filtered.quantile(0.95),
+                "p95_mv": by_direction.mv.quantile(0.95),
+            }
+        ).reset_index(),
+    )
     g = stats.groupby(ID)
     r = g.agg(
         minutes=("mv", "count"),
@@ -247,6 +260,32 @@ def sharing(out, e, b, p, m):
     x["full_strings"] = x.closed.eq(
         x.bcpc_id.map(m.groupby("bcpc_id").inferred_strings_bcpc.first())
     )
+    x["deviation_pp"] = 100 * x.share_deviation
+    x["participation"] = np.select(
+        [
+            x.closed.isna(),
+            x.full_strings,
+            x.closed.lt(
+                x.bcpc_id.map(m.groupby("bcpc_id").inferred_strings_bcpc.first())
+            ),
+        ],
+        ["unknown", "full", "reduced"],
+        "above inferred",
+    )
+    save(
+        out,
+        "sharing_by_strings",
+        x.groupby([ID, "bcpc_id", "direction", "participation", "closed"], dropna=False)
+        .deviation_pp.agg(["count", "mean", "median"])
+        .reset_index()
+        .rename(
+            columns={
+                "count": "minutes",
+                "mean": "mean_deviation_pp",
+                "median": "median_deviation_pp",
+            }
+        ),
+    )
     x["expected_string_share"] = x.equal_peer_share.where(x.full_strings)
     x["episode"] = runs(x, x.direction + x.large.astype(str))
     x["duration"] = x.groupby("episode")[T].transform("size").where(x.large, 0)
@@ -260,6 +299,7 @@ def sharing(out, e, b, p, m):
             equal=("equal_peer_share", "first"),
             string_reference=("expected_string_share", "mean"),
             mean_deviation=("share_deviation", "mean"),
+            mean_deviation_pp=("deviation_pp", "mean"),
             large_minutes=("large", "sum"),
             longest=("duration", "max"),
             mean_gap_pp=("soc_gap", "mean"),

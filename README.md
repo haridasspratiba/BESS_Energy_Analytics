@@ -43,19 +43,15 @@ See the [measurement guide](docs/methodology.md) for the equipment mapping, assu
 
 ## Rebuild the interactive dashboard
 
-The full analysis generates the daily discharge heatmap. The separate interactive dashboard also needs the private minute traces and matching tables. Extract the private results archive beside the repository so that `../BESS_Submission/data/` exists. From the repository root, run
+Full publication writes the daily heatmaps and a matching private snapshot under performance_data. Render the dashboard from that same run. Adjust the results directory to match the publication command.
 
 ```sh
-python tools/build_performance.py ../BESS_Submission/data ../BESS_Submission/BESS_Performance.html
+results=../private/results
+run="$results/$(cat "$results/LATEST")"
+python tools/build_performance.py "$run/performance_data" ../private/BESS_Performance.html
 ```
 
-Open `BESS_Performance.html` in a current browser with gzip stream support. To check filters, drilldowns and downloads, install Playwright for Node.js and Chromium, then run
-
-```sh
-node tests/check_performance.cjs ../BESS_Submission/BESS_Performance.html
-```
-
-For a new period, regenerate the snapshot with the separate site exporter and supply the matching daily and investigation tables. Keep the data and generated HTML outside Git.
+Open the HTML locally in a current browser with gzip stream support. With Playwright for Node.js and Chromium installed, run `node tests/check_performance.cjs ../private/BESS_Performance.html`. Keep snapshots, logs, settings and generated files outside Git. For a new period run full publication again. Existing site and investigation YAML files remain supported. Use a fresh virtual environment when replacing a build with the same package version.
 
 ## Development
 

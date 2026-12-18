@@ -62,8 +62,15 @@ function dates(){
   $('calendar').append(b);
  }
 }
-function aggregate(rs){
- return [...groups(rs,'id')].map(([id,cells])=>({id,pcs:cells[0].pcs,byDay:new Map(cells.map(c=>[c.day,c])),charge:sum(cells,'charge'),discharge:sum(cells,'discharge'),throughput:sum(cells,'throughput'),coverage:100*sum(cells,'valid')/(1440*selected.length)}));
+function aggregate(rs,scope=selected){
+ const source=groups(records.filter(c=>scope.includes(c.day)),'id');
+ return [...groups(rs,'id')].map(([id,cells])=>({
+  id,pcs:cells[0].pcs,byDay:new Map(cells.map(c=>[c.day,c])),
+  included:cells.map(c=>c.day).sort().join(' | '),
+  charge:sum(cells,'charge'),discharge:sum(cells,'discharge'),throughput:sum(cells,'throughput'),
+  coverage:100*sum(cells,'valid')/(1440*cells.length),
+  sourceCoverage:100*sum(source.get(id),'valid')/(1440*scope.length)
+ }));
 }
 const ascending=k=>(a,b)=>(a[k]??Infinity)-(b[k]??Infinity)||a.id.localeCompare(b.id);
 function refresh(){
@@ -149,14 +156,16 @@ function rankPlot(el,list,key,color){
   const note={xref:'paper',yref:'y',y:i,showarrow:false,xanchor:'right',font:{size:12,color:ink}};
   notes.push({...note,x:1,xshift:76,text:num(values[i],4)},{...note,x:1,xshift:143,text:pct(r.coverage),font:{size:11,color:r.coverage<100?'#975304':'#466173'}});
  });
- const trace={type:'bar',x:values,y,orientation:'h',customdata:list.map(r=>[r.id,r.coverage]),marker:{color},hovertemplate:'%{customdata[0]} · %{x:.4f} MWh<br>Coverage %{customdata[1]:.2f}%<extra></extra>'};
+ const trace={type:'bar',x:values,y,orientation:'h',customdata:list.map(r=>[r.id,r.coverage,r.sourceCoverage,r.included]),marker:{color},hovertemplate:'%{customdata[0]} · %{x:.4f} MWh<br>Displayed %{customdata[1]:.2f}% · Selected dates %{customdata[2]:.2f}%<br>%{customdata[3]}<extra></extra>'};
  Plotly.react(chart,[trace],{...base(35*list.length),annotations:notes,bargap:.57,margin:{l:81,r:146,t:0,b:0},xaxis:{visible:false,range:[0,Math.max(.000001,...values)],fixedrange:true},yaxis:{range:[list.length-.5,-.5],visible:false,fixedrange:true}},{displayModeBar:false,responsive:true});
  chart.removeAllListeners('plotly_click');chart.on('plotly_click',e=>focusAsset(e.points[0].customdata[0]));
 }
 
 function summary(){
  const n=observed.length;
- const cards=[['Energy charged',mwh(sum(observed,'charge')),'Enclosure DC'],['Energy discharged',mwh(sum(observed,'discharge')),'Enclosure DC'],['Energy data coverage',pct(n?100*sum(observed,'valid')/(1440*n):null),'Usable minutes'],['Mean PCS capability',pct(F.cap),'Reported · full period'],['Throughput',mwh(sum(observed,'throughput')),'Enclosure DC'],['Raw completeness',pct(F.raw),'All signals · full period']];
+ const sourceRows=rows.length?mean(rows,'sourceCoverage'):null;
+ $('coverageNote').textContent='Coverage of displayed observations: '+pct(n?100*sum(observed,'valid')/(1440*n):null)+' · Coverage across selected dates: '+pct(sourceRows)+' before quality filters for the same equipment.';
+ const cards=[['Energy charged',mwh(sum(observed,'charge')),'Enclosure DC'],['Energy discharged',mwh(sum(observed,'discharge')),'Enclosure DC'],['Displayed coverage',pct(n?100*sum(observed,'valid')/(1440*n):null),'Displayed observations'],['Mean PCS capability',pct(F.cap),'Reported · full period'],['Throughput',mwh(sum(observed,'throughput')),'Enclosure DC'],['Raw completeness',pct(F.raw),'All signals · full period']];
  const active=[$('block').value,$('pcs').value,$('search').value.trim(),$('filter').value?$('filter').selectedOptions[0].text:''].filter(Boolean);
  $('selection').textContent=[rows.length+(rows.length===1?' enclosure':' enclosures'),selected.length===days.length?'All observed days':selected.map(date).join(', '),...active].join(' · ');
  const filtered=n!==records.length;
@@ -225,7 +234,7 @@ function scale(){
  return {colorscale:color,zmin:low,zmax:high};
 }
 function hover(c){
- if(!c)return '';
+ if(!c)return c===null?'':'Filtered out';
  const energy=v=>v==null?'Unknown':num(v,2)+' kWh';
  const status=c.status==='unknown'?'Unknown energy':c.status==='complete'?'Complete':'Partial'+(c.invalid?' · invalid intervals excluded':'');
  return '<b>'+c.id+'</b> · '+date(c.day)+', '+c.day.slice(0,4)+' · '+c.pcs+
@@ -263,7 +272,7 @@ function render(){
   if(c===undefined||c?.status==='partial')shapes.push({type:'rect',x0:i-.49,x1:i+.49,y0:j-.47,y1:j+.47,fillcolor:c?'rgba(0,0,0,0)':'white',line:{color:'#d58a00',width:c?2:0}});
  }));
  const trace={type:'heatmap',x:selected,y,z:matrix(c=>c?.[mode]??null),...colors,showscale:false,xgap:3,ygap:3,
- text:matrix(c=>!c?'':(c[mode]==null?(c.status==='unknown'?'Unknown':['delta','peerDelta'].includes(mode)?'Excluded':'—'):num(c[mode],mode==='coverage'?2:1))+
+ text:matrix(c=>!c?(c===null?'':'Filtered'):(c[mode]==null?(c.status==='unknown'?'Unknown':['delta','peerDelta'].includes(mode)?'Excluded':'—'):(['charge','discharge','throughput'].includes(mode)&&c[mode]>0&&c[mode]<.05?'&lt;0.05':num(c[mode],mode==='coverage'?2:1)))+
  (c.status==='partial'?(mode==='coverage'?'':' · '+num(c.coverage,1)+'%')+(c.invalid?' †':''):'')),
  texttemplate:'%{text}',textfont:{size:12},hoverinfo:'text',hovertext:matrix(hover),hoverongaps:true};
  const tick=selected.map(d=>{
@@ -286,23 +295,26 @@ function focusAsset(id,reset=false){
 }
 function ranks(){
  const positions=[], comparisons=[];
+ const eligible=rows.filter(r=>r.charge!=null&&(!$('robust').checked||(r.sourceCoverage===100&&r.byDay.size===selected.length)));
+ const periods=unique(eligible,'included');
+ const comparable=periods.length===1;
 
  for(const [key,el,color] of [['charge','rankC','#337bc0'],['discharge','rankD','#088362']]){
-  const list=rows.filter(r=>r[key]!=null&&(!$('robust').checked||r.coverage===100)).sort(ascending(key)).slice(0,5);
+  const list=(comparable?[...eligible]:[]).sort(ascending(key)).slice(0,5);
   positions.push(...list);
   list.forEach((r,i)=>{
    const cells=[...r.byDay.values()], match=benchmark(cells,key);
-   comparisons.push([key,i+1,r.id,sum(cells,'valid'),r[key],match.count,match.typical,match.delta]);
+   comparisons.push([key,i+1,r.id,sum(cells,'valid'),r[key],match.count,match.typical,match.delta,r.included,r.coverage,r.sourceCoverage]);
   });
   rankPlot(el,list,key,color);
  }
- const columns=['Direction','Rank','Enclosure','Usable min','Measured kWh','Peers','Median kWh','Difference %'];
+ const columns=['Direction','Rank','Enclosure','Usable min','Measured kWh','Peers','Median kWh','Difference %','Included dates','Displayed %','Selected dates %'];
  $('peerTable').innerHTML=comparisons.length?peerTable(columns,comparisons.map(
-  ([k,i,id,n,v,count,ref,gap])=>[k,i,id,num(n,0),num(v),count,num(ref),pct(gap)])):'No measured energy in this selection.';
+  ([k,i,id,n,v,count,ref,gap,dates,visible,source])=>[k,i,id,num(n,0),num(v),count,num(ref),pct(gap),dates,pct(visible),pct(source)])):'No measured energy in this selection.';
  $('peerExport').disabled=!comparisons.length;
  $('peerExport').onclick=()=>download('matched_energy',[['Selected dates',...columns],...comparisons.map(r=>[selected.join(' | '),...r])]);
  const full=observed.length===records.length;
- $('rankSummary').textContent=($('robust').checked?'Complete only':full?'Full period':'Selection')+' · '+positions.length+' positions across '+unique(positions,'id').length+' enclosures and '+unique(positions,'pcs').length+' PCS units';
+ $('rankSummary').textContent=periods.length>1?'Rankings paused. The filter includes different dates for different enclosures. Select one date or reset the quality filter.':!comparable?'No eligible totals for this selection.':($('robust').checked?'Complete across selected dates':full?'Full period':'Selection')+' · '+positions.length+' positions across '+unique(positions,'id').length+' enclosures and '+unique(positions,'pcs').length+' PCS units · Included dates: '+periods[0];
 }
 function findings(){
  const show=expanded?insights:insights.slice(0,5);
@@ -311,7 +323,7 @@ function findings(){
  $('more').textContent=expanded?'Show fewer':'View all ('+insights.length+')';
 }
 function priority(){
- const bottom=aggregate(records).filter(r=>r.discharge!=null).sort(ascending('discharge')).slice(0,5);
+ const bottom=aggregate(records,days).filter(r=>r.discharge!=null).sort(ascending('discharge')).slice(0,5);
  const [parent,units]=[...groups(bottom,'pcs')].sort((a,b)=>b[1].length-a[1].length)[0];
  $('focusTitle').textContent='Check inverter '+parent;
  stripPlot('segments',bottom.map(()=>1),bottom.map(r=>r.pcs===parent?'#ffc36f':'#3f6072'),10,true);
@@ -354,7 +366,7 @@ async function investigate(c){
  const power=amps.map((a,i)=>a==null||volts[i]==null?null:a*volts[i]/1000);
  const share=amps.map((a,i)=>{
   const aa=[a,...siblings.map(s=>s[0][i])];
-  if(aa.some(x=>x==null))return null;
+  if(aa.some(x=>x==null||x===0))return null;
   const total=aa.reduce((a,b)=>a+b,0);
   if(Math.abs(total)<50||aa.some(x=>x*total<0))return null;
   return 100*(a/total-1/aa.length);
@@ -409,7 +421,11 @@ function download(name,lines){
 }
 function exportData(rs,name){
  const columns={id:'enclosure_id',day:'date',block:'block_id',pcs:'inverter_id',input:'dc_input_id',bc:'bcpc_id',charge:'charged_energy_kwh',discharge:'discharged_energy_kwh',throughput:'throughput_kwh',coverage:'coverage_pct',status:'quality_status',valid:'valid_intervals',invalid:'invalid_minutes',min:'soc_min_pct',max:'soc_max_pct',swing:'soc_swing_pp',cap:'pcs_capability_pct',restricted:'restricted_minutes',strings:'connected_pct',closed:'mean_strings',nominal:'nominal_strings',spread:'conditional_p95_mv',samples:'conditional_minutes',delta:'fleet_deviation_pct',sharing:'sharing_pp',dc:'dc_error_pct',baseline:'fleet_median_kwh',peer:'same_size_median_kwh',peerDelta:'same_size_deviation_pct',peerCount:'matched_peer_count',chargePeer:'matched_charge_median_kwh',chargeDelta:'charge_deviation_pct'};
- download(name,[Object.values(columns),...rs.map(c=>Object.keys(columns).map(k=>c[k]))]);
+ const scope=name==='BESS_daily'?days:selected;
+ const assets=new Map(aggregate(rs,scope).map(r=>[r.id,r]));
+ download(name,[[...Object.values(columns),'included_dates','displayed_coverage_pct','selected_source_coverage_pct','selected_dates'],...rs.map(c=>{
+ const r=assets.get(c.id);return [...Object.keys(columns).map(k=>c[k]),r.included,r.coverage,r.sourceCoverage,scope.join(' | ')];
+ })]);
 }
 const regHead=['Asset','Signal','Rule','Start','End','Count','Treatment'];
 const levels=['high','review','context'],levelNames=['High','Review','Context'],levelColors=['#9b4528','#cb8517','#487e97'];
@@ -418,7 +434,7 @@ const nice=s=>s.replaceAll('_',' ').replace(/\b(ac|dc|pcs|soc|bcpc)\b/g,a=>a.toU
 let events=register,shown=0,level='',pageSize=8;
 const stats=[['Missing readings',F.missing,'#334e67'],['Quarantined',F.invalid,'#955314'],['Currents corrected',F.corrected,teal],['Possible sentinels',F.sentinel,'#735599']];
 $('auditSummary').innerHTML=stats.map(([k],i)=>'<div class="auditItem"><label>'+k+'</label><div id="stat'+i+'" class="auditNumber"></div></div>').join('');
-const polar=insights.filter(([,f])=>f.includes('polarity'));
+const polar=insights.filter(([id])=>E.polarity.some(r=>r[0]===id));
 $('polarityName').textContent=polar.map(r=>r[0]).join(', ')+' · Current polarity corrected';
 $('correction').textContent=polar.map(([,f,a])=>f+' '+a).join(' ');
 const ruleList=[...new Set(register.map(r=>r[2]))].sort();
@@ -456,7 +472,7 @@ $('regmore').onclick=()=>{shown+=pageSize;audit()};$('regprev').onclick=()=>{sho
 $('regcsv').onclick=()=>download('BESS_events',[regHead,...events.map(r=>r.slice(0,7))]);
 $('export').onclick=()=>exportData(observed,'BESS_selection');$('allcsv').onclick=()=>exportData(records,'BESS_daily');
 function clear(){selected=[...days];for(const id of ['block','filter','sort','search'])$(id).value='';pcs();$('robust').checked=false}
-$('reset').onclick=()=>{clear();dates();refresh()};
+$('reset').onclick=()=>{clear();mode='discharge';$('moreFilters').open=false;dates();refresh()};
 $('block').onchange=()=>{pcs();refresh()};
 $('search').oninput=$('pcs').onchange=$('filter').onchange=$('sort').onchange=refresh;
 $('robust').onchange=ranks;
@@ -510,6 +526,9 @@ function dispatchPage(){
  const x=days.map(date);
  graph('dailyCap',[['Mean capability',E.cap],['Dispatch delivery',E.dispatch.map(r=>r[0])]].map(([name,y],i)=>({x,y,name,type:'bar',marker:{color:i?teal:ocean},text:y.map(v=>num(v,2)),textposition:'outside',textfont:{size:10},hovertemplate:'%{x} · %{y:.2f}%<extra>'+name+'</extra>'})),245,{yaxis:{range:[0,113],tickvals:[0,25,50,75,100]}});
  tab('tracking',['Date','MAE · MW','Shortfall · MWh'],E.dispatch.map((r,i)=>[x[i],num(r[1]/1000),num(r[2])]),40);
+ $('directionNote').textContent=E.directions.map(r=>nice(r.direction)+' · '+pct(r.delivery_pct)+' delivered, '+num(r.mae_mw)+' MW MAE, '+num(r.shortfall_mwh)+' MWh positive shortfall.').join(' ')+ ' '+E.reverse.filter(r=>r[1]).map(([d,n,small])=>date(d)+' · '+n+' opposite-sign minutes, '+small+' within 1 MW of zero.').join(' ');
+ const k=E.capability;
+ $('capNote').textContent='Overlapping PCS-minutes · zero '+num(k.zero_minutes,0)+' · partial '+num(k.partial_minutes,0)+' · missing '+num(k.unknown_minutes,0)+' · deficit '+num(k.deficit_pp_hours,1)+' percentage-point hours. Zero can occur during normal operation. A return to 100% does not prove maintenance restoration.';
  stationPlot('power',$('stationDay').value);capMap();
 }
 function balance(){
@@ -519,51 +538,26 @@ function balance(){
  return [date(d),num(E.imbalance.find(a=>a[0]===p&&a[1]===d)[2]),...r.map(c=>pct(c.strings)),r.map(c=>num(c.deficit,0)).join(' / ')]}));
 }
 function healthPage(){
+ $('watchSample').textContent=E.watch.map(([id,v,n])=>id+' · '+num(v,1)+' mV ('+num(n,0)+' min)').join('  |  ');
  const set=[...E.watch,['Fleet median',F.spread]];
  graph('watch',[{type:'bar',orientation:'h',y:set.map(a=>a[0]),x:set.map(a=>a[1]),text:set.map(a=>num(a[1],1)),textposition:'outside',marker:{color:set.map((_,i)=>i===0?'#b66f10':i===4?teal:ocean)}}],245,{margin:{l:100,r:26,t:12,b:30},yaxis:{autorange:'reversed'},xaxis:{range:[0,set[0][1]*1.24]}});
- tab('dwell',['Date','Mean swing · pp','SOC ≤10% · h','SOC ≥90% · h'],days.map(d=>{
+ tab('dwell',['Date','Mean swing · pp','≤10% · h / %','≥90% · h / %'],days.map(d=>{
  const r=records.filter(c=>c.day===d);
- return [date(d),num(mean(r,'swing')),num(hours(r,'lowSOC'),1),num(hours(r,'highSOC'),1)]}),40);
+ return [date(d),num(mean(r,'swing')),num(hours(r,'lowSOC'),1)+' / '+pct(E.exposure.find(x=>x.operating_day===d).low_pct),num(hours(r,'highSOC'),1)+' / '+pct(E.exposure.find(x=>x.operating_day===d).high_pct)]}),40);
  balance();
-}
-function metersPage(){
- const labels=['Enclosure → bus','Bus → logged DC','DC → PCS AC','PCS AC → station'];
- tab('variance',['Boundary','Direction','From · MWh','To · MWh','Gap · MWh','Gap · %','Matched','Longest · min'],E.meters.map(([i,s,a,b,g,v,c,r])=>[labels[i],s<0?'Charge':'Discharge',num(a),num(b),num(g),pct(v),pct(c),num(r,0)]),43);
- $('scaleChecks').innerHTML='<p>Potential scaling bias · '+Object.entries(E.scales).map(([k,v])=>nice(k)+' ('+v+' screens)').join(' · ')+'. Check calibration and polarity before attributing differences to losses.</p>';
- tab('cycles',['Window','Start','End','SOC start / end','In · MWh','Out · MWh','Ratio'],E.cycles.map(([a,b,u,v,c,d,r,t])=>[t?'Extended':'Candidate',date(a.slice(0,10))+' '+a.slice(11,16),date(b.slice(0,10))+' '+b.slice(11,16),pct(u)+' / '+pct(v),num(c),num(d),pct(r)]),44);
 }
 function profilePage(){
  tab('profile',['Expected','Missing','Duplicates','Gapped signals','Constant signals','Cell conflicts'],[E.profile.map(v=>num(v,0))],42);
 
  $('pipeline').innerHTML='<p>Snapshot site checks · '+esc(E.checks)+'. Historical interval times cannot establish ingestion latency. Stable statuses can be legitimate. Review frozen signals separately.</p>'+
- E.polarity.map(([id,n,r])=>'<p>'+id+' · Signed current correlation to loaded siblings changed from '+num(-r,4)+' to '+num(r,4)+' after reversal ('+num(n,0)+' minutes).</p>').join('')+
+ E.polarity.map(([id,n,r,before])=>'<p>'+id+' · Signed current correlation to loaded siblings changed from '+num(before,4)+' to '+num(r,4)+' after reversal ('+num(n,0)+' minutes).</p>').join('')+
  E.sensitivity.map(([id,j,n,a,b,c,d])=>'<p>'+id+' input '+j+' · Swapping inferred voltage changes charge by '+num(c-a,3)+' MWh and discharge by '+num(d-b,3)+' MWh over '+num(n,0)+' matched enclosure-minutes.</p>').join('')+
  '<p>Mapping inferred from electrical evidence. Confirm with wiring records. Hold suspect 65,535 A codes and invalid cell pairs out of affected diagnostics. Days without exports remain unobserved.</p>';
 }
-function chosen(){return records.find(c=>c.id===$('wbUnit').value&&c.day===$('wbDate').value)}
-async function workbench(){
- const c=chosen();
- const flags=insights.filter(([id])=>related(c,id));
- const hypo=c.status==='unknown'?'Investigate lost voltage signals before interpreting energy.':c.deficit>0?'Reduced string count may affect sharing.':c.restricted?'A parent restriction may have limited operation.':'Compare loading against dispatch and SOC.';
- $('workResult').innerHTML='<h3>'+c.id+' · '+date(c.day)+'</h3><p>'+('Energy coverage '+pct(c.coverage)+' · '+c.status+'.')+' '+num(c.discharge)+' kWh discharged · Matched median ('+c.peerCount+' peers) '+num(c.peer)+' kWh · '+pct(c.cap)+' mean capability.</p><p>'+flags.map(x=>esc(x[1])).join(' ')+'</p><p><b>Check</b> · '+hypo+' '+flags.map(x=>esc(x[2])).join(' ')+'</p>';
- const runs=E.runs.filter(a=>a[0]===c.pcs&&a[1].slice(0,10)<=c.day&&a[2].slice(0,10)>=c.day);
- $('recovery').textContent='Recovery check · '+runs.filter(a=>a[4]).length+' of '+runs.length+' restriction episodes intersecting this date were followed by an adjacent 100% reading. Confirm with equipment logs.';
- await stationPlot('wbPower',c.day);
- const limits=await unpack(c.pcs+'-limits',c.day);
- minuteGraph('limits',limits.map((a,i)=>['M'+(1+Math.floor(i/2))+(i%2?' discharge':' charge'),a]),'A');
-}
-function cascade(n){
- const chain=[['wbBlock','block'],['wbPCS','pcs'],['wbInput','input'],['wbUnit','id']];
- let data=records;
- chain.forEach(([id,key],j)=>{if(j>=n)setOptions(id,unique(data,key));data=data.filter(c=>c[key]===$(id).value);$(id).onchange=()=>cascade(j+1)});
- if($('bench').open)workbench();
-}
-setOptions('wbDate',days,true);setOptions('stationDay',days,true);setOptions('capBlock',blocks);setOptions('healthPCS',pcsIds);
-cascade(0);
-$('wbDate').onchange=workbench;$('wbOpen').onclick=()=>investigate(chosen());
+setOptions('stationDay',days,true);setOptions('capBlock',blocks);setOptions('healthPCS',pcsIds);
 $('stationDay').onchange=()=>stationPlot('power',$('stationDay').value);
 $('capBlock').onchange=capMap;$('healthPCS').onchange=balance;
-for(const [id,fn] of Object.entries({bench:workbench,operations:dispatchPage,health:healthPage,meters:metersPage,profileBox:profilePage})){
+for(const [id,fn] of Object.entries({operations:dispatchPage,health:healthPage,profileBox:profilePage})){
  $(id).ontoggle=()=>{if($(id).open)fn()};
 }
 document.querySelectorAll('.jump a').forEach(a=>a.onclick=()=>{const target=$(a.hash.slice(1));if(target.tagName==='DETAILS')target.open=true});
@@ -576,13 +570,13 @@ function powerReview(){
  const {strict,context}=analysis, id=strict[0].asset_id;
  const qualified=strict.filter(r=>r.matched_minutes>0);
  const summary=qualified.map(r=>date(r.operating_day)+' · Below the peer median in '+r.below_peer_minutes+
-  ' of '+r.matched_minutes+' matched minutes. Median output '+num(r.actual_median_kw,0)+' kW vs '+
-  num(r.peer_median_kw,0)+' kW'+(r.below_median_pct==null?'': ' ('+pct(Math.abs(r.below_median_pct))+
+  ' of '+r.matched_minutes+' matched minutes. Median output '+num(r.actual_median_kw,2)+' kW vs '+
+  num(r.peer_median_kw,2)+' kW'+(r.below_median_pct==null?'': ' ('+pct(Math.abs(r.below_median_pct))+
   (r.below_median_pct>=0?' lower).':' higher).'))).join(' ');
- $('matchNote').textContent=id+' · '+(summary||'No qualifying minutes.')+' Check operating limits and work orders before assigning a cause.';
+ $('matchNote').textContent=id+' · '+(summary||'No qualifying minutes.')+' Only qualifying minutes are compared. Check operating limits, alarms, dispatch restrictions and maintenance records.';
  $('matchTable').innerHTML=peerTable(['Day','Matched min','Below peers · min','Median kW','Peer median kW'],
   strict.map(r=>[date(r.operating_day),r.matched_minutes,num(r.below_peer_minutes,0),num(r.actual_median_kw),num(r.peer_median_kw)]));
- $('matchContext').textContent='Target command ≥50%. At least five other same-size inverters at the same minute. All report 100% capability. Command and SOC each match within five percentage points. '+
+ $('matchContext').textContent='Target command ≥50%. At least five configuration-matched peers at the same minute. Equal enclosure counts do not establish equal nameplate ratings. All report 100% capability. Command and SOC each match within five percentage points. '+
   (context.minutes?'Separately, '+context.days.map(date).join(' and ')+' had '+context.minutes+' command-only comparisons at '+pct(context.capability)+' average reported capability. These are operating context only.':'');
 }
 powerReview();dates();findings();refresh();

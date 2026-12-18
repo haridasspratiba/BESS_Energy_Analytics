@@ -94,7 +94,7 @@ def quality(out, frames, audit):
     )
 
 
-def build_gold(root="outputs"):
+def build_gold(root="outputs", options=None):
     root = Path(root)
     features, out = root / "features", root / "gold"
     out.mkdir(parents=True, exist_ok=True)
@@ -152,6 +152,9 @@ def build_gold(root="outputs"):
         print("Sharing", flush=True)
         inputs = sharing(out, e, b, p, m)
         meters(out, p, s, inputs, m)
+        from .meter_review import review
+
+        review(out, p, s, inputs, m, b, e, options)
         save(
             out,
             "events_by_rule",

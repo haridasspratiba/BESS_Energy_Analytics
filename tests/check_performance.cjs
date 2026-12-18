@@ -9,6 +9,8 @@ const path = require('node:path');
  try {
   const page = await browser.newPage({viewport:{width:1440,height:960}});
   const errors = [];
+  console.log('Chromium',browser.version());
+  page.on('console',msg=>{if(msg.type()==='error') errors.push(msg.text())});
   page.on('pageerror',e=>{console.error(e);errors.push(e.message)});
   await page.route(/^https?:/,r=>{errors.push(r.request().url());return r.abort()});
   page.setDefaultTimeout(12000);
@@ -30,6 +32,34 @@ const path = require('node:path');
   }
   await save('peerExport','browser_peers.csv');
   await save('allcsv','browser_daily.csv');
+  await page.click('#next');
+  assert(await page.evaluate(()=>offset>0));
+  await page.click('#prev');
+  for (const kind of ['complete','partial','unknown','flag','']) {
+    await page.evaluate(k=>{document.querySelector('#filter').value=k;refresh()},kind);
+    assert(await page.evaluate(k=>rows.length>0&&rows.every(r=>{
+      const source=records.filter(c=>c.id===r.id&&selected.includes(c.day));
+      const included=[...r.byDay.values()];
+      const coverage=x=>100*x.reduce((v,c)=>v+c.valid,0)/(1440*x.length);
+      return r.coverage===coverage(included)&&r.sourceCoverage===coverage(source)&&
+        (!k||k==='flag'||included.every(c=>c.status===k))
+    }),kind));
+    if(kind==='complete'){
+      await save('export','browser_filtered.csv');
+      await page.check('#robust');
+      assert(await page.evaluate(()=>[...document.querySelectorAll('.rankIDs button')].every(b=>rows.find(x=>x.id===b.textContent).sourceCoverage===100)));
+      await page.uncheck('#robust');
+    }
+  }
+  const sample=await page.evaluate(()=>records.find(c=>c.status==='partial'));
+  await page.selectOption('#block',sample.block);
+  await page.selectOption('#pcs',sample.pcs);
+  await page.evaluate(()=>{$('filter').value='partial';refresh()});
+  await page.fill('#search',sample.id);
+  assert(await page.evaluate(()=>rows.length===1&&observed.every(x=>x.status==='partial')));
+  await page.fill('#search','no-such-equipment');
+  assert(await page.isVisible('#empty'));
+  await page.click('#reset');
   await page.selectOption('#advanced','peerDelta');
   await page.selectOption('#size','0');
   for(const key of await page.evaluate(()=>Object.keys(metrics))){
@@ -43,13 +73,12 @@ const path = require('node:path');
   }
   await page.selectOption('#size','20');
   await page.selectOption('#advanced','peerDelta');
-  for(const id of ['extra','operations','health','meters','bench','audit','profileBox']){
+  for(const id of ['extra','operations','health','audit','profileBox']){
    await page.locator('#'+id+' > summary').click();
    await page.waitForSelector('#'+id+' .plot-container');
   }
-  await page.waitForSelector('#limits .plot-container');
+  assert.equal(await page.locator('#meters, #bench, a[href="#meters"], a[href="#bench"]').count(),0);
   await page.waitForSelector('#restriction .plot-container');
-  await page.waitForSelector('#cycles .plot-container');
   assert(await page.evaluate(()=>[...document.querySelectorAll('a[href^="#"]')].every(a=>document.getElementById(a.hash.slice(1)))));
   await page.click('#methodsOpen');
   await page.click('#methodsClose');
@@ -88,6 +117,28 @@ const path = require('node:path');
   if(folder)await page.screenshot({path:path.join(folder,'heatmap.png')});
   await page.evaluate(()=>document.getElementById('peerTable').scrollIntoView());
   if(folder)await page.screenshot({path:path.join(folder,'comparison.png')});
+  for(const id of ['operations','health','audit']){
+    await page.click('#'+id+' summary');
+    await page.waitForTimeout(350);
+  }
+  await page.click('#profileBox summary');
+  await page.click('#methodsOpen');
+  await page.click('#methodsClose');
+  const fs=require('node:fs');
+  if(folder && fs.existsSync(path.join(folder,'review.json'))){
+   for(const [id,day] of JSON.parse(fs.readFileSync(path.join(folder,'review.json'),'utf8'))){
+    await page.click('#reset');
+    await page.fill('#search',id);
+    const match=await page.evaluate(async ([id,day])=>{
+     const c=records.find(x=>(x.id===id||x.pcs===id)&&x.day===day);
+     await investigate(c);
+     return [c.id,c.status,$('who').textContent,$('where').textContent];
+    },[id,day]);
+    assert.ok(match.slice(2).join(' ').includes(id));
+    console.log(day,...match);
+    await page.click('#close');
+   }
+  }
   await page.setViewportSize({width:390,height:844});
   await page.waitForTimeout(350);
   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);

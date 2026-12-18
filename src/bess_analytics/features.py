@@ -70,7 +70,12 @@ def build_features(root="outputs/layers", output="outputs/features"):
     )
     count = group.enclosure_current.transform("size")
     e["share_eligible"] = (
-        total.abs().ge(50) & total.notna() & e.enclosure_current.notna()
+        total.abs().ge(50)
+        & total.notna()
+        & (total * e.enclosure_current)
+        .gt(0)
+        .groupby([e.timestamp, e.dc_input_id])
+        .transform("all")
     )
     e["current_share"] = (e.enclosure_current / total).where(e.share_eligible)
     e["equal_peer_share"] = 1 / count

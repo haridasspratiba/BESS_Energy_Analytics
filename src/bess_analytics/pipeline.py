@@ -159,7 +159,7 @@ def run_pipeline(config_path: str | Path = "config/config.yaml") -> dict:
     # Persist all requested outputs and supporting diagnostics.
     daily.to_csv(tables_dir / "daily_enclosure_energy.csv", index=False)
     summary.to_csv(tables_dir / "enclosure_energy_summary.csv", index=False)
-    station.to_csv(tables_dir / "daily_station_energy.csv", index=False)
+    station.to_csv(tables_dir / "daily_aggregate_enclosure_dc_energy.csv", index=False)
     rankings["lowest_charged"].to_csv(
         tables_dir / "lowest_charged_enclosures.csv", index=False
     )

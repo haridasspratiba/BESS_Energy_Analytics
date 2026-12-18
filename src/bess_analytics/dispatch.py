@@ -31,6 +31,9 @@ def tracking(f, keys, threshold):
     )
     r["rmse_kw"] = np.sqrt(r.pop("mse"))
     r["delivery_pct"] = 100 * g.directed.sum() / g.requested.sum()
+    r["mae_mw"] = r.mae_kw / 1000
+    r["request_mwh"] = g.requested.sum() / 60000
+    r["directed_mwh"] = g.directed.sum() / 60000
     return r.reset_index()
 
 
@@ -57,6 +60,7 @@ def dispatch(out, p, s) -> None:
     ) & s.command.abs().gt(20000)
     s["mismatch"] = s.abs_error_kw.gt(5000) & s.command.abs().gt(20000)
     save(out, "station_tracking_minutes", s)
+    save(out, "dispatch_period", tracking(s, ["direction"], 20000))
     save(out, "station_all_matched", tracking(s, [DAY], -1))
     for keys, name in [
         ([DAY], "daily"),

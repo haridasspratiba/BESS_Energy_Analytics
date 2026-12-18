@@ -77,6 +77,15 @@ def validate_inverter_power(
         .reset_index()
     )
     report = report.merge(correlations, on=["inverter_id", "dc_input"], how="left")
+
+    def fit(frame):
+        x = frame.measured_power_kw
+        y = frame.calculated_power_kw
+        slope = x.cov(y) / x.var() if len(x) > 1 and x.var() > 0 else np.nan
+        return pd.Series({"slope": slope, "offset_kw": y.mean() - slope * x.mean()})
+
+    fits = grouped.apply(fit, include_groups=False).reset_index()
+    report = report.merge(fits, on=["inverter_id", "dc_input"], validate="one_to_one")
     overall = {
         "paired_readings": float(len(valid)),
         "overall_correlation": float(

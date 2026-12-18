@@ -54,7 +54,7 @@ def peers(p, sizes, target):
     compare = kw[cohort].where(cmd[cohort].sub(cmd[target], axis=0).abs().le(5))
     return pd.DataFrame(
         {
-            "command_pp": cmd[target],
+            "command_pct": cmd[target],
             "actual_kw": kw[target],
             "peers": compare.count(axis=1),
             "peer_kw": compare.median(axis=1),
@@ -234,7 +234,7 @@ def investigate(root="outputs", config="config/investigations.private.yaml"):
         )
     comp = peers(p, sizes, power).join(pcs[[D, "pcs_capability"]])
     scale = gold("pcs_scale").set_index(A).inferred_kw_per_pp.drop(power).median()
-    comp["inferred_kw"] = comp.command_pp * scale
+    comp["inferred_kw"] = comp.command_pct * scale
     use = (
         comp[D].isin(cfg["power_days"])
         & comp.inferred_kw.between(1800, 2200)
@@ -604,10 +604,11 @@ def plot(out, selected, profile, s, sustained, logger, suspect, spread, power):
         labels = [
             f"{r.enclosure}    {r.closed}/{r.nominal}" for r in profile.itertuples()
         ]
-        ax.barh(labels, profile.share_pct, color=blue)
+        ax.barh(range(len(labels)), profile.share_pct, color=blue)
+        ax.set_yticks(range(len(labels)), labels)
         ax.scatter(
             profile.equal_pct,
-            labels,
+            range(len(labels)),
             marker="|",
             s=240,
             color=orange,
@@ -659,7 +660,8 @@ def plot(out, selected, profile, s, sustained, logger, suspect, spread, power):
         axes[0].set(title=logger + "   |   Suspect stopped readings", ylabel="kW")
         axes[0].legend()
         top = spread.nlargest(8)
-        axes[1].bar(top.index, top, color=blue)
+        axes[1].bar(range(len(top)), top, color=blue)
+        axes[1].set_xticks(range(len(top)), top.index)
         axes[1].axhline(spread.median(), color=orange, label="Fleet median")
         axes[1].set(
             title="Cell spread at 20–80% SOC and absolute current above 100 A",

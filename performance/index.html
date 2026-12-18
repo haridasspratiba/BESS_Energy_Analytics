@@ -267,11 +267,13 @@ nav input,nav button,nav select,#moreFilters{padding:7px 10px}
 .peergrid{overflow:auto;margin-top:10px}.peergrid td,.peergrid th{text-align:right;white-space:nowrap;padding:7px 9px}
 .peergrid td:first-child,.peergrid th:first-child{text-align:left}
 #matchNote{border-left:4px solid #087b63;padding:10px 15px;background:#eff8f6;line-height:1.65}
+#directionNote,#watchSample{line-height:1.5;overflow-wrap:anywhere}
+#peerTable{overflow-x:auto}#peerTable table{min-width:1000px}
 </style>
 <main id="overview">
 <header><div><h1>BESS Performance Overview</h1><p id="inventory"></p></div>
 <div><div id="calendar"></div></div></header>
-<div class="jump" aria-label="Dashboard views"><a href="#overview">Overview</a><a href="#matrix">Heatmap</a><a href="#ranking">Rankings</a><a href="#operations">Dispatch</a><a href="#health">Battery health</a><a href="#meters">Reconciliation</a><a href="#audit">Data quality</a><a href="#bench">Workbench</a></div>
+<div class="jump" aria-label="Dashboard views"><a href="#overview">Overview</a><a href="#matrix">Heatmap</a><a href="#ranking">Rankings</a><a href="#operations">Dispatch</a><a href="#health">Battery health</a><a href="#audit">Data quality</a></div>
 <nav aria-label="Selection">
 <input id="search" type="search" placeholder="Search equipment" aria-label="Search equipment">
 <select id="block" aria-label="Electrical block"></select><select id="pcs" aria-label="PCS"></select>
@@ -306,11 +308,11 @@ nav input,nav button,nav select,#moreFilters{padding:7px 10px}
 <button id="prev">Previous</button><button id="next">Next</button></div></div>
 
 </section>
-<section><div class="line"><h2>Data reliability</h2><small>Selected enclosure-days</small></div><div id="quality"></div><div id="strip"></div>
+<section><div class="line"><h2>Data reliability</h2><small>Selected enclosure-days</small></div><p id="coverageNote"></p><div id="quality"></div><div id="strip"></div>
 <div class="line sub"><span>0 = measured zero · &lt;0.1 = small positive value</span><span>Partial = measured intervals only · † invalid intervals excluded</span><span>Unknown = no valid energy</span></div></section>
-<section id="ranking"><div class="line"><h2>Lowest five enclosures</h2><label><input type="checkbox" id="robust"> Complete days only</label></div>
+<section id="ranking"><div class="line"><h2>Lowest five enclosures</h2><label><input type="checkbox" id="robust"> Require complete coverage across selected dates.</label></div>
 <p id="rankSummary"></p><small>Measured totals · Missing intervals can lower rankings.</small>
-<div class="two"><div><h3>Charge <small>MWh / coverage</small></h3><div id="rankC"></div></div><div><h3>Discharge <small>MWh / coverage</small></h3><div id="rankD"></div></div></div>
+<div class="two"><div><h3>Charge <small>MWh / displayed coverage</small></h3><div id="rankC"></div></div><div><h3>Discharge <small>MWh / displayed coverage</small></h3><div id="rankD"></div></div></div>
 <div class="line"><h3>Same-minute comparison</h3><button id="peerExport">Download comparisons</button></div>
 <small>Each benchmark uses the exact minutes measured for that enclosure. Peers come from other inverters of the same size across the fleet. A negative difference means lower measured energy.</small>
 <div id="peerTable" class="peergrid"></div></section>
@@ -330,7 +332,7 @@ nav input,nav button,nav select,#moreFilters{padding:7px 10px}
 <div class="metricplot" id="fleetMetrics"></div></div></div>
 <small>Zero reported capability can occur during normal operation. PCS minutes can overlap.</small></div></details>
 <details class="lab" id="operations"><summary>PCS capability &amp; station dispatch</summary>
-<p>Fleet · Observed days only. Daily capability weights valid inverter-minutes equally. The overview weights each inverter equally. Delivery uses matched station requests above 20 MW in magnitude.</p>
+<p>Fleet · Observed days only. Daily capability weights valid inverter-minutes equally. The overview weights each inverter equally. External active power setpoints are compared with measured station active power at matched timestamps. Only absolute requests above 20 MW qualify.</p><p id="directionNote"></p><p>Shortfall sums positive directional gaps before contractual response-time allowances, ramp-rate tolerances and approved operating exclusions. This is an operational proxy only.</p><p id="capNote"></p>
 <div class="two"><div><h3>Daily capability and delivery · %</h3><div id="dailyCap"></div></div>
 <div><h3>Tracking error and shortfall</h3><div id="tracking"></div></div></div>
 <div class="line"><h3>Station power · MW</h3><select id="stationDay" aria-label="Dispatch date"></select></div><div id="power"></div>
@@ -338,21 +340,10 @@ nav input,nav button,nav select,#moreFilters{padding:7px 10px}
 <div id="pcsMap"></div><p>Choose a PCS cell for its capability timeline. Reported restrictions can overlap and do not confirm equipment failure.</p><div id="restriction"></div><p id="restrictionText"></p></details>
 <details class="lab" id="health"><summary>Battery condition indicators &amp; utilization</summary>
 <div class="two"><div><h3>Conditional cell spread · P95 mV</h3><div id="watch"></div></div><div><h3>SOC exposure · enclosure-hours</h3><div id="dwell"></div></div></div>
-<p>20–80% SOC and absolute current above 100 A. Verify sensors and load conditions. These screening thresholds are exploratory. Temperature and reference capacity are unavailable. Spread alone cannot establish cell degradation.</p>
+<p id="watchSample"></p><p>Exposure sums enclosure-hours across the fleet, so it can exceed 24 hours per day. Percentages use valid SOC minutes. SOC range cannot establish usable capacity or equivalent full cycles.</p><p>20–80% SOC and absolute current above 100 A. Verify sensors and load conditions. These screening thresholds are exploratory. Temperature and reference capacity are unavailable. Spread alone cannot establish cell degradation.</p>
 <div class="line"><h3>DC input comparison</h3><select id="healthPCS" aria-label="Battery PCS"></select></div>
 <div class="scroll"><div id="imbalance" class="tablePlot"></div></div>
 <p>Difference in net logged energy per enclosure between inputs 1 and 2. Restricted minutes count loaded controllers below inferred string count.</p></details>
-<details class="lab" id="meters"><summary>Energy reconciliation &amp; candidate cycles</summary>
-<p>Enclosure DC → input bus → logged DC → PCS AC → station meter</p>
-<div class="scroll"><div id="variance" class="tablePlot" style="min-width:970px"></div></div>
-<p>Paired MWh by downstream direction. Gap is the absolute net difference relative to downstream energy. Coverage uses available downstream minutes in that direction. Persistent gaps exceed 10% above 100 kW, or 1 MW at station level, within an observed day.</p>
-<div id="scaleChecks"></div>
-<h3>Exploratory station energy ratios</h3><div class="scroll"><div id="cycles" class="tablePlot" style="min-width:820px"></div></div>
-<p>Complete station power and SOC required. End SOC must be within one percentage point of start. The extended window tests sensitivity to the chosen end time. These ratios are not certified round-trip efficiency.</p></details>
-<details class="lab" id="bench"><summary>Equipment investigation workbench</summary>
-<div class="controls"><b>Station</b><select id="wbBlock" aria-label="Block"></select><select id="wbPCS" aria-label="Parent PCS"></select><select id="wbInput" aria-label="Input"></select><select id="wbUnit" aria-label="Battery"></select><select id="wbDate" aria-label="Day"></select><button id="wbOpen">Inspect traces</button></div>
-<div id="workResult"></div><div id="wbPower"></div><div id="limits"></div>
-<p>Station requests and actuals use the station meter. PCS current limits are shown by module. Module-to-input assignment and physical limit scaling are unverified. Current units follow the tag labels.</p><div id="recovery"></div></details>
 <details id="audit"><summary>Data quality &amp; corrections</summary>
 <div class="line" style="margin-top:16px"><h3>Telemetry readings</h3><small>Full period · Counts can overlap</small></div>
 <div id="auditSummary"></div><details id="profileBox"><summary>Pipeline checks &amp; mapping evidence</summary><div class="scroll"><div id="profile"></div></div><div id="pipeline"></div></details>
@@ -388,7 +379,7 @@ nav input,nav button,nav select,#moreFilters{padding:7px 10px}
 <p><b>DC reconciliation</b>Compare summed enclosure power with bus power at the same input outside ±100 kW. The result is the median of the charging and discharging median absolute percentage errors.</p>
 <p><b>Mapping</b>Input assignments and nominal string counts are inferred. Input metrics repeat across connected enclosures. Current polarity corrections follow site configuration. Available power tag scaling is unverified. The comparison uses command percentages directly. Any conversion from command percentage to kW is inferred.</p></details>
 </dialog>
-<div class="line" id="foot"><button id="methodsOpen">Methods</button><button id="allcsv">↓ All daily data</button></div>
+<div class="line" id="foot"><button id="methodsOpen">Methods</button><button id="allcsv">↓ Daily charge &amp; discharge CSV</button></div>
 </main>
 <dialog id="drawer"><header><div><h2 id="who"></h2><small id="where"></small></div><button id="close">Close ×</button></header>
 <div id="facts" class="grid"></div><div id="note"></div>

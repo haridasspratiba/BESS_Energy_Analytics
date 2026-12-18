@@ -84,6 +84,7 @@ def payload(root):
         "input_1_minus_2",
         "sharing",
         "meter_residuals",
+        "meter_windows",
         "cycles",
         "cycle_sensitivity",
         "episodes",

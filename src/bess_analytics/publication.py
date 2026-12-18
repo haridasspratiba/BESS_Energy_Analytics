@@ -103,12 +103,18 @@ def full(source: Path, out: Path, site: Path, cases: Path) -> dict:
     emit("stage", name="energy")
     run_pipeline(config)
     emit("stage", name="gold")
-    build_gold(out)
+    build_gold(out, yaml.safe_load(site.read_text()).get("diagnostics"))
     emit("stage", name="investigations")
     investigate(out, cases)
     build(out, site)
     emit("stage", name="dashboard")
     build_dashboard(out)
+    from .reporting import append_engineering
+    from .snapshot import generate
+
+    emit("stage", name="performance")
+    data = generate(out, yaml.safe_load(site.read_text()).get("diagnostics"))
+    append_engineering(out, data)
     return {"intervals": summary["enclosure_rows"], "usable": summary["eligible"]}
 
 

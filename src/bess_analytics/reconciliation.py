@@ -7,14 +7,28 @@ from .kpi_common import DAY, ID, KEY, MIN, T, modes, runs, save
 
 
 def cycle(f):
-    a, soc = f.station_active_power, f.station_soc
+    """SOC at t0 already reflects the interval ending there. Use (t0, t1]."""
+    if f.empty:
+        raise ValueError("Empty SOC window")
+    a, soc = f.station_active_power.iloc[1:], f.station_soc
     complete = bool(
-        f[T].diff().iloc[1:].eq(MIN).all() and a.notna().all() and soc.notna().all()
+        len(a)
+        and f[T].is_unique
+        and f[T].diff().iloc[1:].eq(MIN).all()
+        and np.isfinite(a).all()
+        and soc.between(0, 100).all()
+        and all(
+            f[k].notna().all() and f[k].nunique() == 1
+            for k in (ID, "boundary", "station_id")
+            if k in f
+        )
     )
     charged, discharged = (
         -a.clip(upper=0).sum(min_count=1) / 60000,
         a.clip(lower=0).sum(min_count=1) / 60000,
     )
+    if not complete:
+        charged = discharged = np.nan
     delta = soc.iloc[-1] - soc.iloc[0]
     swing = soc.max() - soc.iloc[0]
     eligible = (
@@ -32,7 +46,7 @@ def cycle(f):
         "delta_pp": delta,
         "charge_mwh": charged,
         "discharge_mwh": discharged,
-        "mean_abs_mw": a.abs().mean() / 1000,
+        "mean_abs_mw": a.abs().mean() / 1000 if complete else np.nan,
         "matched": eligible,
         "observed_ratio_pct": 100 * discharged / charged if eligible else np.nan,
     }
@@ -81,7 +95,11 @@ def cycles(out, s, current):
             for extra in range(0, 361, 5):
                 if end + extra * MIN < stop:
                     candidates.append(
-                        dict(extra_minutes=extra, **cycle(f[f[T] <= end + extra * MIN]))
+                        dict(
+                            window_type="extended" if extra else "candidate",
+                            extra_minutes=extra,
+                            **cycle(f[f[T] <= end + extra * MIN]),
+                        )
                     )
     table = pd.DataFrame(candidates)
     save(out, "cycle_sensitivity", table)

@@ -9,7 +9,7 @@ def test_cycle_rejects_incomplete_and_unmatched():
     f = pd.DataFrame(
         {
             T: pd.date_range("2020", periods=3, freq="min"),
-            "station_active_power": [-100, 0, 80],
+            "station_active_power": [-9000, -100, 80],
             "station_soc": [5, 90, 6],
         }
     )
