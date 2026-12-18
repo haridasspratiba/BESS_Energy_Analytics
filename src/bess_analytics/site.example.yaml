@@ -1,0 +1,12 @@
+station_id: DEMO
+timestamp: time_end
+revision: revision
+sample_seconds: 300
+signals:
+  current: {template: "{asset}.current", unit: mA}
+  voltage: {template: "{pcs}.bus{input}.voltage", unit: kV}
+quality: {min_voltage_v: 0, max_voltage_v: 1500, max_abs_current_a: 500}
+strings_per_enclosure: 6
+assets:
+  North: {block: Unit1, pcs: Converter1, input: 1, sign: 1}
+  South: {block: Unit1, pcs: Converter1, input: 1, sign: -1}
