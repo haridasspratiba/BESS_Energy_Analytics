@@ -1,0 +1,13 @@
+exclude README.md
+prune tests
+prune config
+prune Original_dataset
+prune outputs
+prune notebooks
+prune docs
+include PACKAGE.md
+include docs/methodology.md
+include tests/test_publication.py
+recursive-include src/bess_analytics/dashboard_ui *.html *.css *.js
+include src/bess_analytics/site.example.yaml
+global-exclude *.private.yaml .DS_Store *.pyc

@@ -1,0 +1,397 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BESS Performance</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#152f3d;--muted:#536c79;--teal:#006650;--blue:#2264a3;--line:#dce5e9}
+body{margin:0;background:#f2f5f7;color:var(--ink);font:14px/1.45 system-ui;font-variant-numeric:tabular-nums}
+main{max-width:1400px;padding:22px 3%;margin:auto}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(22px,2.2vw,30px);letter-spacing:-1px}h2{font-size:17px;letter-spacing:-.35px}h3{font-size:14px}
+small,.sub{font-size:12px;color:var(--muted)}
+header,nav,.line,.controls,.links{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+header,.line{justify-content:space-between}
+header{margin-bottom:15px}header>div:first-child{border-left:4px solid #02936e;padding-left:14px}
+header p{color:var(--muted);margin-top:2px}
+button,select,input{font:inherit;font-size:13px;padding:8px 11px;background:white;border:1px solid #cbd8dd;border-radius:7px;color:var(--ink);max-width:100%}
+button,select,summary{cursor:pointer}button{font-weight:600}
+button:hover:enabled,summary:hover{color:var(--teal);background:#edf8f4}
+button:disabled{opacity:.4;cursor:default}
+button[aria-pressed=true],select.active{background:var(--ink);color:white;border-color:var(--ink)}
+:focus-visible{outline:3px solid #e3a01a}
+section,article,details{background:white;border:1px solid var(--line);border-radius:12px;padding:14px 17px;min-width:0}
+section,details{margin-top:12px}
+.cards,.grid,.two{display:grid;gap:10px;grid-template-columns:repeat(4,minmax(0,1fr))}
+article{padding:13px 14px;border-top:3px solid #afc0ca}
+article:nth-child(1){border-top-color:#3581c8}article:nth-child(2){border-top-color:#118463}
+article:nth-child(3){border-top-color:#436175}
+article b{font-size:clamp(18px,1.75vw,26px);display:block;letter-spacing:-.65px;margin:2px 0}
+article label{color:#405e6d;font-size:13px;font-weight:600}
+article small{display:block}
+.grid{grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin:12px 0}
+.grid div{padding:9px 11px;background:#f3f7f9;border-radius:7px}
+.grid b{display:block;font-size:16px}
+.two{grid-template-columns:1fr 1fr}
+summary{font-weight:600}
+details{padding:10px 16px}details p{margin:8px 0}
+nav{padding:0 0 12px}nav input{flex:1;min-width:130px}
+#calendar{display:flex;flex-wrap:wrap;gap:4px}
+#calendar button{font-size:12px;padding:6px 10px}
+#calendar [aria-pressed=true]{background:#e0f4ec;border-color:#8bc9b7;color:#005b48}
+#activity{height:123px;min-width:650px}
+#context{background:#edf7f4;border-left:3px solid #1a906f;padding:8px 12px;font-size:13px;color:#234b44}
+#scope{font-weight:500;color:#4e6876;font-size:13px}
+#views{gap:4px}
+#views button,#views select{padding:7px 10px}
+#scale{display:flex;gap:2px;flex:1;min-width:min(370px,100%);font-size:11px;text-align:center}
+#scale span{flex:1;white-space:nowrap}
+#scale i{display:block;height:10px;border-radius:2px}
+.key{display:inline-block;width:12px;height:12px;vertical-align:-1px;border-radius:2px;margin-right:4px}
+.gray{background:#dce2e7}.amber{border:2px solid #d18200}
+.legend{padding:12px 0 5px;gap:16px}
+.toolbar{border-top:1px solid var(--line);margin-top:10px;padding-top:9px}
+.toolbar button,.toolbar select{padding:5px 8px}
+.scroll{overflow:auto}
+#heat{min-width:1050px}
+#quality{display:flex;flex-wrap:wrap;gap:12px;margin:6px 0}
+#quality b{margin-right:4px}
+#strip{display:flex;height:6px;border-radius:3px;overflow:hidden}
+.rank{display:grid;width:100%;grid-template-columns:83px 1fr 75px 62px;gap:7px;align-items:center;border:none;text-align:right;padding:8px 0;font-weight:500}
+.rank span:first-child{text-align:left}.rank i{height:12px;display:block;border-radius:3px}
+.rank em{background:#f0f3f6;border-radius:3px}
+table{border-collapse:collapse;width:100%;font-size:13px;text-align:left}
+td,th{padding:9px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;background:#f5f8fa}
+td button{padding:4px 7px;white-space:nowrap;color:var(--teal)}
+#drawer{position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;max-height:100dvh;width:min(810px,100%);max-width:100%;border:0;padding:0 20px 25px;color:var(--ink);overflow:auto}
+#drawer::backdrop{background:#0b243866}
+#drawer header{position:sticky;top:0;padding:14px 0;background:white;z-index:10;border-bottom:1px solid var(--line)}
+#drawer .grid{grid-template-columns:repeat(3,1fr)}
+#note{padding:10px;background:#fff6e3;border-radius:6px;margin:10px 0}
+#empty{text-align:center;padding:36px}
+#register{max-height:370px}
+#foot{margin:18px 0}
+@media(max-width:1100px){.cards{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:760px){main{padding:12px}.two{grid-template-columns:1fr}.cards,#drawer .grid{grid-template-columns:1fr 1fr}article,section,details{padding:10px}.rank{grid-template-columns:76px 1fr 60px 54px;font-size:12px}#scale{font-size:10px}#drawer{padding:0 12px}#views select{width:100%}}
+
+#selection{margin:0 0 10px;color:#496373;font-size:13px}
+#moreFilters{margin:0;padding:7px 12px;border-radius:7px}
+#moreFilters[open]{flex-basis:100%}
+#moreFilters .controls{margin-top:8px}
+#moreFilters summary{font-size:13px}
+article b{font-size:clamp(22px,2vw,29px)}
+#scale{min-width:min(430px,100%)}
+#scale i{height:12px;border-radius:3px}
+#activity{height:123px}
+#matrix{border-top:3px solid #177966}
+#quality{justify-content:space-between;font-size:14px}
+#quality b{font-size:18px}
+#strip{margin:8px 0}
+#ranking .two{margin-top:12px;gap:24px}
+#ranking h3{border-bottom:1px solid var(--line);padding-bottom:5px}
+#insights td{max-width:310px}
+#insights td:first-child{font-weight:600}
+#insights button{display:block;margin-bottom:4px}
+#drawer details{padding:10px}
+#drawer details[open]{padding:10px 0;border:0}
+#drawer .grid{margin:8px 0;gap:6px}
+#drawer .grid div{padding:6px 9px}
+#drawer #note{font-size:13px;border-left:3px solid #c48a22}
+#drawer header{margin-bottom:6px}
+#drawer summary{padding:4px}
+#drawer h3{margin-top:8px}
+#register td{white-space:normal}
+#context[hidden]{display:none}
+@media(max-width:760px){#scale{min-width:96%;overflow-x:auto}#scale span{min-width:61px}#ranking .two{gap:15px}#insights td{min-width:155px}#drawer .grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+body{background:#f1f5f7;color:#112d40}
+main{max-width:1370px;padding:20px 3% 32px}
+main>header>div:first-child{padding:0;border:none}
+main>header{margin-bottom:16px}
+main>header h1{font-size:clamp(24px,2.4vw,34px);font-weight:710;line-height:1.16}
+#calendar button{padding:7px 12px;background:white;border-color:#dce5e9;color:#375565}
+#calendar button[aria-pressed=true]{background:#d8eee9;border-color:#baded5;color:#00594b}
+#calendar button:first-child[aria-pressed=true]{background:#123447;color:white;border-color:#123447}
+#cards{gap:0;background:white;border:1px solid var(--line);border-radius:13px;padding:14px 0}
+#cards article{border:none;border-radius:0;background:none;padding:0 20px}
+#cards article+article{border-left:1px solid var(--line)}
+#cards b{font-size:clamp(24px,2.3vw,34px);line-height:1.3;letter-spacing:-1px}
+#cards article:first-child b{color:#1f64a6}
+#cards article:nth-child(2) b{color:#007358}
+#cards label{color:#405c6b}
+#cards small{line-height:1.35}
+#cards .track{height:5px;background:#e5ebef;border-radius:10px;margin:6px 0 4px;max-width:210px}
+.track i{display:block;border-radius:10px;height:100%}
+#cards .suffix{font-size:14px;font-weight:550;color:#698090;margin-left:5px}
+#story{display:grid;grid-template-columns:minmax(0,2.45fr) minmax(270px,1fr);gap:12px}
+#daily{padding:12px 18px}
+#context{background:none;border:none;padding:4px 0 0;color:#355663;font-size:13px}
+#focus{background:#103347;border:0;color:white;padding:17px 21px;display:flex;flex-direction:column;justify-content:space-between;align-items:start;gap:7px}
+#focus small{color:#c0d7de;font-size:11px;letter-spacing:1.1px;font-weight:650}
+#focus h2{font-size:22px;font-weight:600;line-height:1.25;letter-spacing:-.4px}
+#focus p{color:#e1eef2;font-size:14px;max-width:38ch}
+#focus button{padding:0;background:none;border:none;color:#8df2d4;font-size:14px}
+#focus button:hover{text-decoration:underline}
+#segments{display:flex;gap:6px;width:100%}
+#segments i{flex:1;height:7px;border-radius:3px;background:#3f6072}
+#segments .on{background:#ffc36f}
+#matrix{border:1px solid var(--line);padding:14px 18px}
+#matrix h2{font-size:19px}
+.legend{padding:8px 0 1px}
+.toolbar{margin-top:6px;padding-top:7px}
+#explain:empty{display:none}
+#insights details{margin:0;padding:0;border:none;background:none}
+#insights summary{color:#183c50;font-size:14px}
+#insights details p{max-width:70ch;margin:5px 0;font-size:13px}
+#insights td{vertical-align:middle;padding:9px 6px;max-width:none}
+#insights td:first-child{width:165px}
+#insights button{margin:0}
+#insights td:last-child{color:#385467}
+#insights tr:last-child td{border:none}
+#more,#methodsOpen{border:none;color:#006751;background:transparent}
+#methods{border:0;border-radius:15px;width:min(690px,94vw);max-height:84dvh;color:var(--ink);padding:0 22px 20px}
+#methods header{background:white;position:sticky;top:0;padding:16px 0}
+#methods::backdrop{background:#0b263978}
+#methods p{margin:13px 0;color:#405867}
+#methods p b:first-child{display:block;color:#11354a;margin-bottom:2px}
+#ranking .rank{padding:8px 0}
+#ranking .rank small{font-weight:600}
+#rankSummary{font-size:13px;color:#4b6675}
+#ranking h3{display:flex;justify-content:space-between}
+#quality span{display:flex;align-items:center;gap:5px}
+#quality span i{width:9px;height:9px;border-radius:50%}
+#foot{margin:10px 0}
+nav{gap:6px;padding-bottom:10px}
+nav input,nav button,nav select,#moreFilters{padding:7px 10px}
+#moreFilters{border-color:#cbd8dd}
+@media(max-width:1050px){#story{grid-template-columns:minmax(0,1fr) 265px}#cards article{padding:0 12px}#focus{padding:15px}#focus h2{font-size:20px}#activity{min-width:530px}}
+@media(max-width:880px){#story{grid-template-columns:minmax(0,1fr);gap:0}#focus{display:grid;grid-template-columns:1fr auto;align-items:center}#focus p,#focus small{grid-column:1/-1}#segments{display:none}#focus button{grid-column:2;grid-row:2}#focus h2{font-size:18px}#cards article+article{border-left:0}#cards{row-gap:14px}#cards article:nth-child(even){border-left:1px solid var(--line)}}
+@media(max-width:760px){main{padding:12px}#calendar button{padding:6px 8px}#cards .suffix{font-size:11px}#daily,#matrix{padding:12px}#insights td{min-width:0}#insights tr{display:grid;grid-template-columns:1fr}#insights td{display:block;border:none;padding:4px 0}#insights tr{border-bottom:1px solid var(--line);padding:6px 0}#quality{display:grid;grid-template-columns:1fr 1fr;font-size:12px}#quality b{font-size:15px}#cards label{font-size:12px}#views button{flex:1;white-space:nowrap}#views select{padding:6px}#cards .track{margin-top:6px}#cards article{padding:0 9px}}
+#cards b{display:inline-block}#cards article:nth-child(-n+2) small{margin-top:6px}
+
+#matrix{padding:18px 22px;scroll-margin-top:12px}
+#matrix h2 small{display:inline-block;color:#5d7281;font-weight:500;font-size:14px;margin-left:6px;letter-spacing:0}
+#views{gap:10px}
+.segments{display:flex;gap:2px;padding:3px;background:#edf2f5;border-radius:9px}
+#views .segments button{padding:6px 14px;background:transparent;color:#486173;border:none;font-weight:550}
+#views .segments button[aria-pressed=true]{color:white;background:#16394c;box-shadow:0 1px 3px #10354922}
+#views select{width:128px;padding:7px 10px}
+#views select.active{width:180px}
+#matrix .legend{margin:13px 0 0;padding:0 0 12px;border-bottom:1px solid #e8eef0;gap:12px}
+#scaleOpen{display:flex;gap:9px;align-items:center;color:#486070;border:0;padding:2px 0;font-size:12px;font-weight:500}
+#ramp{display:flex;gap:2px;border-radius:5px;overflow:hidden;width:clamp(125px,18vw,220px);height:10px}
+#ramp i{flex:1}
+.info{font:bold 11px/15px Georgia;border:1px solid #aabac3;border-radius:50%;width:17px}
+#guide{width:min(500px,94vw);border:0;border-radius:14px;padding:22px;color:var(--ink)}
+#guide::backdrop{background:#0d293c66}
+#guide p{font-size:13px;color:#4c6270;margin-top:12px}
+#guide #scale{display:grid;grid-template-columns:repeat(2,1fr);min-width:0;gap:8px 16px;margin:18px 0;text-align:left;font-size:13px}
+#guide #scale span{display:flex;align-items:center;gap:9px}
+#guide #scale i{width:26px;height:13px}
+#matrix .toolbar{padding-top:12px;margin-top:2px}
+@media(max-width:760px){
+ #matrix{padding:12px}
+ #views{width:100%;gap:6px}
+ #views .segments{flex:1}
+ #views .segments button{padding:7px;font-size:12px}
+ #views select{width:105px;font-size:12px}
+ #matrix .legend{gap:6px;margin-top:10px}
+ #ramp{width:112px}
+ #scaleOpen{gap:5px}
+ #guide #scale{font-size:12px}
+}
+#methods header{z-index:2;margin:0}
+#methods details{border:0;border-top:1px solid var(--line);border-radius:0;padding:14px 0;margin:0}
+#methods details[open] summary{color:#006751}
+#methods details p{line-height:1.55;margin:10px 0 0}
+
+#segments,#strip{display:block;height:12px;overflow:hidden}
+#segments{width:100%}
+#cards .metric{height:46px;min-width:0}
+#cards .miniBar{height:6px;max-width:212px}
+#cards article{min-width:0}
+#cards article small{margin-top:4px}
+#cards article:nth-child(-n+2) small{margin-top:10px}
+#rankC,#rankD{position:relative;min-width:0}
+.rankChart{min-width:0}
+.rankIDs{position:absolute;left:0;top:0}
+.rankIDs button{display:block;height:35px;padding:0 4px;background:transparent;border:0;font-size:12px;color:#174965}
+.rankIDs button:hover{text-decoration:underline}
+#extra[open],#audit[open]{padding:16px 18px}
+#secondary{margin-top:15px}
+.panel{padding:14px 16px 6px;border:1px solid var(--line);border-radius:10px;min-width:0}
+.panel h3{font-size:15px}
+.panel .caption{font-size:11px;color:#566e7a;text-transform:uppercase;letter-spacing:.7px;font-weight:650}
+.panel .topmetric{height:52px}
+.panel .metricplot{height:182px}
+.panel .sub{min-height:20px}
+#secondary .two{gap:16px}
+#auditSummary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
+.auditItem{padding:12px 14px 6px;border-radius:9px;background:#f2f6f8;min-width:0}
+.auditItem label{display:block;font-weight:550;font-size:13px}
+.auditNumber{height:42px}
+#audit .polarity{border:0;background:#eef8f5;border-radius:7px;padding:10px 14px;margin:10px 0 16px}
+.polarity summary{font-size:13px;color:#095e52}
+#eventMix{height:12px;margin:8px 0 12px}
+#levels{display:flex;gap:6px;flex-wrap:wrap}
+#levels button{padding:6px 10px;font-size:12px}
+#levels i{border-radius:50%;width:8px;height:8px}
+#levels button[aria-pressed=true]:hover{color:white}
+#register{max-height:none}
+#regTable{min-width:925px}
+#regrow{padding:8px 0}
+#regrow input{flex:1;min-width:130px}
+#regrow select{max-width:190px}
+#regcount{color:#425e6f;font-size:13px}
+#regpager{padding-top:8px;border-top:1px solid var(--line)}
+#regpager button{font-size:12px;padding:5px 10px}
+@media(max-width:760px){#auditSummary{grid-template-columns:1fr 1fr}#audit[open],#extra[open],.panel{padding:12px 9px}.auditItem{padding:9px 8px 3px}.auditItem label{font-size:12px}#cards .metric{height:40px}.panel .metricplot{height:182px}}
+#cards{grid-template-columns:repeat(6,minmax(0,1fr))}
+#cards article{padding:0 12px}
+#cards .metric,#segments,.miniBar,#eventMix,#strip{overflow:hidden}
+#calendar{gap:3px}
+#calendar button{padding:6px 8px}
+#calendar button:disabled{opacity:1;background:#f3f5f7;border:1px dashed #c4cfd7;color:#758590}
+.jump{display:flex;gap:20px;overflow:auto;margin-bottom:13px;border-bottom:1px solid #d4e1e5}
+.jump a{text-decoration:none;white-space:nowrap;font-weight:600;font-size:13px;color:#345164;padding:6px 0 9px}
+.jump a:hover,.jump a:focus{color:#00755d}
+.lab h3{margin:14px 0 7px}.lab .line{margin:10px 0}.lab p{color:#465e6b;font-size:13px}
+.lab .tablePlot{min-width:650px}
+.lab .two{margin-top:10px}
+.lab select{margin:2px}
+.lab summary{color:#123d51}
+#workResult{margin:12px 0}
+#profile{min-width:630px}
+#regTable{min-width:1060px}
+@media(max-width:1180px){#cards{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:12px}}
+@media(max-width:760px){#cards{grid-template-columns:1fr 1fr}#calendar{max-width:100%}#calendar button{padding:5px 6px}#inventory{font-size:12px}.jump{gap:15px}}
+.peergrid{overflow:auto;margin-top:10px}.peergrid td,.peergrid th{text-align:right;white-space:nowrap;padding:7px 9px}
+.peergrid td:first-child,.peergrid th:first-child{text-align:left}
+#matchNote{border-left:4px solid #087b63;padding:10px 15px;background:#eff8f6;line-height:1.65}
+</style>
+<main id="overview">
+<header><div><h1>BESS Performance Overview</h1><p id="inventory"></p></div>
+<div><div id="calendar"></div></div></header>
+<div class="jump" aria-label="Dashboard views"><a href="#overview">Overview</a><a href="#matrix">Heatmap</a><a href="#ranking">Rankings</a><a href="#operations">Dispatch</a><a href="#health">Battery health</a><a href="#meters">Reconciliation</a><a href="#audit">Data quality</a><a href="#bench">Workbench</a></div>
+<nav aria-label="Selection">
+<input id="search" type="search" placeholder="Search equipment" aria-label="Search equipment">
+<select id="block" aria-label="Electrical block"></select><select id="pcs" aria-label="PCS"></select>
+<button id="reset">Reset</button><details id="moreFilters"><summary>More filters</summary><div class="controls">
+<select id="filter" aria-label="Observation filter"><option value="">All observations</option><option value="complete">Complete only</option><option value="partial">Partial only</option><option value="unknown">Unknown only</option><option value="flag">Flagged equipment</option><option value="low">Lowest five by discharge</option></select>
+<select id="sort" aria-label="Sort rows"><option value="">Block / PCS</option><option value="discharge">Lowest discharge</option><option value="charge">Lowest charge</option><option value="coverage">Lowest coverage</option><option value="throughput">Lowest throughput</option></select></div></details>
+<button id="export" title="Download filtered results">↓ CSV</button>
+</nav>
+<p id="selection" aria-live="polite"></p>
+<div class="cards" id="cards"></div>
+<div id="story"><section id="daily"><div class="line"><h2>Daily energy <small>· MWh</small></h2>
+<div class="controls sub"><span><i class="key" style="background:#337bc0"></i>Charging</span><span><i class="key" style="background:#088362"></i>Discharging</span></div></div>
+<div class="scroll"><div id="activity"></div></div><p class="sub" id="noenergy" hidden>There are no valid energy readings in this selection.</p>
+<p id="context"></p>
+</section>
+<section id="focus"><small>PRIORITY REVIEW · FULL PERIOD</small><h2 id="focusTitle"></h2><div id="segments" aria-hidden="true"></div><p id="focusText"></p><button id="focusAction"></button></section></div>
+<section id="matrix">
+<div class="line"><h2>Enclosure heatmap <small id="unit"></small></h2>
+<div class="controls" id="views">
+<div class="segments"><button data-view="discharge">Discharge</button><button data-view="charge">Charge</button><button data-view="coverage">Coverage</button></div>
+<select id="advanced" aria-label="Advanced analysis"><option value="">Advanced</option><option value="throughput">Throughput</option><option value="peerDelta">Peer comparison</option><option value="delta">Fleet comparison</option><option value="swing">SOC range</option><option value="spread">Conditional P95 cell spread</option><option value="strings">Connected strings</option><option value="sharing">Current sharing</option><option value="dc">DC reconciliation</option></select></div></div>
+<div class="line legend">
+<button id="scaleOpen" aria-label="Show color ranges and heatmap guide"><span id="low"></span><span id="ramp"></span><span id="high"></span><span class="info">i</span></button>
+<div class="controls sub"><span><i class="key amber"></i>Partial</span><span><i class="key gray"></i>Unavailable</span></div></div>
+<dialog id="guide"><div class="line"><h2 id="guideTitle"></h2><button id="guideClose">Close ×</button></div>
+<div id="scale"></div><p id="explain"></p><p>Dates show fleet activity. Select a cell for minute traces. Drag to zoom and double-click to reset.</p>
+<p>Amber outlines mark partial energy coverage. Gray means the selected metric is unavailable. A measured zero stays numeric.</p></dialog>
+<p id="empty" hidden>No matching observations. Change your search or reset filters.</p>
+<div class="scroll"><div id="heat"></div></div>
+<div class="line toolbar"><span id="scope" aria-live="polite"></span>
+<div class="controls"><select id="size" aria-label="Page size"><option value="20">20 rows</option><option value="50">50 rows</option><option value="0">All rows</option></select>
+<button id="prev">Previous</button><button id="next">Next</button></div></div>
+
+</section>
+<section><div class="line"><h2>Data reliability</h2><small>Selected enclosure-days</small></div><div id="quality"></div><div id="strip"></div>
+<div class="line sub"><span>0 = measured zero · &lt;0.1 = small positive value</span><span>Partial = measured intervals only · † invalid intervals excluded</span><span>Unknown = no valid energy</span></div></section>
+<section id="ranking"><div class="line"><h2>Lowest five enclosures</h2><label><input type="checkbox" id="robust"> Complete days only</label></div>
+<p id="rankSummary"></p><small>Measured totals · Missing intervals can lower rankings.</small>
+<div class="two"><div><h3>Charge <small>MWh / coverage</small></h3><div id="rankC"></div></div><div><h3>Discharge <small>MWh / coverage</small></h3><div id="rankD"></div></div></div>
+<div class="line"><h3>Same-minute comparison</h3><button id="peerExport">Download comparisons</button></div>
+<small>Each benchmark uses the exact minutes measured for that enclosure. Peers come from other inverters of the same size across the fleet. A negative difference means lower measured energy.</small>
+<div id="peerTable" class="peergrid"></div></section>
+<section id="fullPower"><div class="line"><h2>Discharge at full reported capability</h2><small>Full period · inverter review</small></div>
+<p id="matchNote"></p><div id="matchTable" class="peergrid"></div>
+<small id="matchContext"></small></section>
+<section><div class="line"><h2>Priority investigations <small>· full period</small></h2><button id="more"></button></div>
+<table aria-label="Equipment, evidence and next steps"><tbody id="insights"></tbody></table></section>
+<details id="extra"><summary>Additional KPIs</summary><div id="secondary"><div class="two">
+<div class="panel"><div class="line"><h3>Energy throughput</h3><span class="caption">Selection</span></div>
+<div class="topmetric" id="flowTotal"></div><div id="flowSplit"></div>
+<div class="line sub"><span style="color:#2264a3" id="flowIn"></span><span style="color:#007358" id="flowOut"></span></div>
+<div class="metricplot" id="batteryMetrics"></div></div>
+<div class="panel"><div class="line"><h3>Station &amp; fleet</h3><span class="caption">Full period</span></div>
+<div class="topmetric" id="delivered"></div><div id="deliveryBar"></div>
+<div class="line sub"><span>Matched requests above 20 MW</span></div>
+<div class="metricplot" id="fleetMetrics"></div></div></div>
+<small>Zero reported capability can occur during normal operation. PCS minutes can overlap.</small></div></details>
+<details class="lab" id="operations"><summary>PCS capability &amp; station dispatch</summary>
+<p>Fleet · Observed days only. Daily capability weights valid inverter-minutes equally. The overview weights each inverter equally. Delivery uses matched station requests above 20 MW in magnitude.</p>
+<div class="two"><div><h3>Daily capability and delivery · %</h3><div id="dailyCap"></div></div>
+<div><h3>Tracking error and shortfall</h3><div id="tracking"></div></div></div>
+<div class="line"><h3>Station power · MW</h3><select id="stationDay" aria-label="Dispatch date"></select></div><div id="power"></div>
+<div class="line"><h3>PCS capability · daily mean %</h3><select id="capBlock" aria-label="PCS block"></select></div>
+<div id="pcsMap"></div><p>Choose a PCS cell for its capability timeline. Reported restrictions can overlap and do not confirm equipment failure.</p><div id="restriction"></div><p id="restrictionText"></p></details>
+<details class="lab" id="health"><summary>Battery condition indicators &amp; utilization</summary>
+<div class="two"><div><h3>Conditional cell spread · P95 mV</h3><div id="watch"></div></div><div><h3>SOC exposure · enclosure-hours</h3><div id="dwell"></div></div></div>
+<p>20–80% SOC and absolute current above 100 A. Verify sensors and load conditions. These screening thresholds are exploratory. Temperature and reference capacity are unavailable. Spread alone cannot establish cell degradation.</p>
+<div class="line"><h3>DC input comparison</h3><select id="healthPCS" aria-label="Battery PCS"></select></div>
+<div class="scroll"><div id="imbalance" class="tablePlot"></div></div>
+<p>Difference in net logged energy per enclosure between inputs 1 and 2. Restricted minutes count loaded controllers below inferred string count.</p></details>
+<details class="lab" id="meters"><summary>Energy reconciliation &amp; candidate cycles</summary>
+<p>Enclosure DC → input bus → logged DC → PCS AC → station meter</p>
+<div class="scroll"><div id="variance" class="tablePlot" style="min-width:970px"></div></div>
+<p>Paired MWh by downstream direction. Gap is the absolute net difference relative to downstream energy. Coverage uses available downstream minutes in that direction. Persistent gaps exceed 10% above 100 kW, or 1 MW at station level, within an observed day.</p>
+<div id="scaleChecks"></div>
+<h3>Exploratory station energy ratios</h3><div class="scroll"><div id="cycles" class="tablePlot" style="min-width:820px"></div></div>
+<p>Complete station power and SOC required. End SOC must be within one percentage point of start. The extended window tests sensitivity to the chosen end time. These ratios are not certified round-trip efficiency.</p></details>
+<details class="lab" id="bench"><summary>Equipment investigation workbench</summary>
+<div class="controls"><b>Station</b><select id="wbBlock" aria-label="Block"></select><select id="wbPCS" aria-label="Parent PCS"></select><select id="wbInput" aria-label="Input"></select><select id="wbUnit" aria-label="Battery"></select><select id="wbDate" aria-label="Day"></select><button id="wbOpen">Inspect traces</button></div>
+<div id="workResult"></div><div id="wbPower"></div><div id="limits"></div>
+<p>Station requests and actuals use the station meter. PCS current limits are shown by module. Module-to-input assignment and physical limit scaling are unverified. Current units follow the tag labels.</p><div id="recovery"></div></details>
+<details id="audit"><summary>Data quality &amp; corrections</summary>
+<div class="line" style="margin-top:16px"><h3>Telemetry readings</h3><small>Full period · Counts can overlap</small></div>
+<div id="auditSummary"></div><details id="profileBox"><summary>Pipeline checks &amp; mapping evidence</summary><div class="scroll"><div id="profile"></div></div><div id="pipeline"></div></details>
+<details class="polarity"><summary id="polarityName">Current polarity correction</summary><p id="correction"></p></details>
+<div class="line"><h3>Screening events</h3><div id="levels"></div></div>
+<div id="eventMix"></div>
+<div class="line" id="regrow"><input type="search" id="regsearch" placeholder="Find equipment, signal or rule" aria-label="Search events"><select id="rule" aria-label="Event type"></select><button id="regcsv">↓ CSV</button></div>
+<div id="register" class="scroll"><div id="regTable"></div></div>
+<div class="line" id="regpager"><span id="regcount" aria-live="polite"></span><div class="controls"><button id="regprev">Previous</button><button id="regmore">Next</button></div></div>
+</details>
+<dialog id="methods" aria-labelledby="methodTitle"><header><h2 id="methodTitle">Methods &amp; assumptions</h2><button id="methodsClose">Close ×</button></header>
+<details name="method"><summary>What can these readings establish?</summary>
+<p>These are exploratory screens. Thresholds are analytical choices, not OEM limits. A missing value means the measurement is unavailable. It cannot establish downtime or a fault. Confirm conditions against operating logs, electrical drawings and calibrated meters.</p>
+<p>These samples cannot establish remaining life, warranty compliance, financial losses or the cause of a restriction. Review matched operating windows before making decisions.</p></details>
+<details name="method"><summary>Which numbers follow my filters?</summary>
+<p>Energy, coverage, rankings and daily bars include all selected rows across pages. Fleet activity, reported capability and station dispatch keep their stated scope.</p>
+<p>Only observed days appear. A direction accounts for at least 90% of fleet DC throughput on a charging or discharging day. Other active days show both.</p></details>
+<details name="method"><summary>How is energy measured?</summary>
+<p>DC power (kW) = assigned voltage × signed current ÷ 1,000. Each reading closes one minute. Midnight closes the preceding day in the supplied clock. Each minute contributes power ÷ 60 in kWh.</p>
+<p>Negative power counts as charge and positive power as discharge. Throughput adds both magnitudes before rounding. These enclosure estimates cannot establish station AC round-trip efficiency.</p></details>
+<details name="method"><summary>What do gaps and partial readings mean?</summary>
+<p>Coverage counts minutes with valid current and positive DC voltage. Raw completeness counts nonmissing readings across the export.</p>
+<p>Partial totals include measured intervals only. Gaps can lower rankings. Unknown energy stays blank in exports. Zero means measured zero.</p></details>
+<details name="method"><summary>How are enclosures compared?</summary>
+<p>Relative discharge uses the daily fleet median. The fleet baseline includes complete days only. Peer comparisons use all usable minutes of the selected enclosure, including zeros. Each peer must cover those same minutes and belong to another inverter of the same size. Multi-day comparisons sum each peer first. A blank percentage means the median is zero or missing.</p>
+<p>Low discharge can reflect dispatch or data gaps. Flagged equipment links to investigations, including shared equipment.</p></details>
+<details name="method"><summary>What do capability and dispatch show?</summary>
+<p>Each inverter contributes equally to the headline capability indicator. This signal cannot establish contractual availability. Zero capability alone cannot confirm failure. Restricted minutes may overlap.</p>
+<p>For matched station requests above 20 MW in magnitude, delivery divides summed direction-adjusted power by summed absolute requests. Shortfall adds positive deficits only. It cannot establish lost revenue.</p></details>
+<details name="method"><summary>Battery and DC input diagnostics</summary>
+<p><b>State of charge</b>Daily range is maximum minus minimum. Conditional P95 cell spread uses screened values at 20–80% SOC and absolute current above 100 A.</p>
+<p><b>Current sharing</b>Compare with an equal split only when all sibling currents are present, share direction and total at least 50 A in magnitude. Review full and reduced string counts separately. Individual string assignments are unknown.</p>
+<p><b>DC reconciliation</b>Compare summed enclosure power with bus power at the same input outside ±100 kW. The result is the median of the charging and discharging median absolute percentage errors.</p>
+<p><b>Mapping</b>Input assignments and nominal string counts are inferred. Input metrics repeat across connected enclosures. Current polarity corrections follow site configuration. Available power tag scaling is unverified. The comparison uses command percentages directly. Any conversion from command percentage to kW is inferred.</p></details>
+</dialog>
+<div class="line" id="foot"><button id="methodsOpen">Methods</button><button id="allcsv">↓ All daily data</button></div>
+</main>
+<dialog id="drawer"><header><div><h2 id="who"></h2><small id="where"></small></div><button id="close">Close ×</button></header>
+<div id="facts" class="grid"></div><div id="note"></div>
+<div class="line"><h3>Operating evidence</h3><small>Linked time axes · Interval ends</small></div>
+<div id="trends"></div><details id="detail"><summary>Strings, sharing, cell spread &amp; data gaps</summary><p id="sharingNote"></p><div id="gaps"></div></details>
+<details><summary>Equipment, peer baseline &amp; data quality</summary><div id="electrical" class="grid"></div><div id="exclusions"></div></details></dialog>
